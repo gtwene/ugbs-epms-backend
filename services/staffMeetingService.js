@@ -66,7 +66,7 @@ async function createStaffMeeting({ actingUser, data }) {
   // Auto-provision Daily.co room if needed and no custom link was supplied
   if (needsVideoLink && !meetingLink) {
     const sanitizedTitle = title.toLowerCase().replace(/[^a-z0-9]/g, "").substring(0, 15) || "call";
-    const roomName = `gtdc-${sanitizedTitle}-${Date.now().toString(36)}`;
+    const roomName = `ugbs-${sanitizedTitle}-${Date.now().toString(36)}`;
     const durationMs = (Number(durationMinutes) || 60) * 60 * 1000;
     const expiresAt = new Date(scheduledDate.getTime() + durationMs + 4 * 60 * 60 * 1000); // 4h grace period
 
@@ -337,7 +337,7 @@ async function updateStaffMeeting({ id, actingUser, data }) {
     updateData.meetingLink = null;
   } else if (needsVideo && !existing.meetingLink && !customMeetingLink) {
     const sanitizedTitle = (updateData.title || existing.title).toLowerCase().replace(/[^a-z0-9]/g, "").substring(0, 15) || "call";
-    const roomName = `gtdc-${sanitizedTitle}-${Date.now().toString(36)}`;
+    const roomName = `ugbs-${sanitizedTitle}-${Date.now().toString(36)}`;
     const schedDate = updateData.scheduledAt || existing.scheduledAt;
     const dur = updateData.durationMinutes || existing.durationMinutes || 60;
     const expiresAt = new Date(schedDate.getTime() + dur * 60 * 1000 + 4 * 60 * 60 * 1000);

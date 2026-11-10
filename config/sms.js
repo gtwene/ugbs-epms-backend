@@ -3,8 +3,8 @@
 //
 // Required env vars:
 //   MNOTIFY_API_KEY   — your mNotify API v2.0 key
-//   MNOTIFY_SENDER_ID — your approved sender ID (e.g. "GTDC-EPMS")
-//                       defaults to "GTDC-EPMS" if not set
+//   MNOTIFY_SENDER_ID — your approved sender ID (e.g. "UGBS-EPMS")
+//                       defaults to "UGBS-EPMS" if not set
 //
 // If MNOTIFY_API_KEY is not set the function skips silently so the app
 // works normally before you add the key.
@@ -21,7 +21,7 @@ const MNOTIFY_API_URL = "https://api.mnotify.com/api/sms/quick";
  */
 async function sendSms({ to, msg, message, sender }) {
   const key = process.env.MNOTIFY_API_KEY;
-  const senderId = sender || process.env.MNOTIFY_SENDER_ID || "GTDC-EPMS";
+  const senderId = sender || process.env.MNOTIFY_SENDER_ID || "UGBS-EPMS";
   const messageText = msg || message;
 
   if (!key) {

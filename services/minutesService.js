@@ -123,7 +123,7 @@ async function uploadDocument({ minutesId, file, actingUser }) {
   if (minutes.status === "APPROVED") throw new Error("Approved minutes can no longer be edited");
 
   const result = await uploadBufferToCloudinary(file.buffer, {
-    folder: "gtdc-eppms/minutes",
+    folder: "ugbs-eppms/minutes",
     public_id: `minutes-${minutesId}-${Date.now()}`,
     mimetype: file.mimetype,
   });

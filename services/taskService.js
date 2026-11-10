@@ -525,7 +525,7 @@ async function uploadEvidenceFile({ taskId, file, actingEmployeeId, actingRole }
   await assertCanUpdateTask(task, actingEmployeeId, actingRole);
 
   const result = await uploadBufferToCloudinary(file.buffer, {
-    folder: "gtdc-eppms/task-evidence",
+    folder: "ugbs-eppms/task-evidence",
     public_id: `task-${taskId}-${Date.now()}`,
     mimetype: file.mimetype,
   });
@@ -549,7 +549,7 @@ async function uploadMultipleEvidenceFiles({ taskId, files, actingEmployeeId, ac
   const results = await Promise.all(
     files.map(async (file, idx) => {
       const result = await uploadBufferToCloudinary(file.buffer, {
-        folder: "gtdc-eppms/task-evidence",
+        folder: "ugbs-eppms/task-evidence",
         public_id: `task-${taskId}-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
         mimetype: file.mimetype,
       });

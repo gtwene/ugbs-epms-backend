@@ -27,7 +27,7 @@ async function main() {
       \`bookingRef\` VARCHAR(191) NOT NULL,
       \`tourType\` ENUM('ACCRA_BY_NIGHT', 'CITY_TOUR', 'ASSIN_MANSO', 'ODA_BIG_TREE', 'FPMS_RENTAL', 'FPMS_OUTSOURCED', 'CUSTOM') NOT NULL DEFAULT 'ACCRA_BY_NIGHT',
       \`title\` VARCHAR(191) NOT NULL,
-      \`officeLocation\` VARCHAR(191) NOT NULL DEFAULT 'GTDC HQ',
+      \`officeLocation\` VARCHAR(191) NOT NULL DEFAULT 'UGBS HQ',
       \`dates\` JSON NOT NULL,
       \`startDate\` DATETIME(3) NULL,
       \`endDate\` DATETIME(3) NULL,
@@ -89,13 +89,13 @@ async function main() {
 
   console.log("TourItineraryItem table ensured.");
 
-  // Seed default GTDC vehicles if catalog is empty
+  // Seed default UGBS vehicles if catalog is empty
   const vehicleCount = await prisma.tourFleetVehicle.count();
   if (vehicleCount === 0) {
     await prisma.tourFleetVehicle.createMany({
       data: [
         {
-          name: "GTDC Executive Coaster 1",
+          name: "UGBS Executive Coaster 1",
           vehicleType: "Toyota Coaster (30-Seater)",
           plateNumber: "GW 4920 - 24",
           capacity: 30,
@@ -104,7 +104,7 @@ async function main() {
           isAvailable: true,
         },
         {
-          name: "GTDC VIP Coaster 2",
+          name: "UGBS VIP Coaster 2",
           vehicleType: "Toyota Coaster (28-Seater Luxury)",
           plateNumber: "GV 3108 - 23",
           capacity: 28,
@@ -113,7 +113,7 @@ async function main() {
           isAvailable: true,
         },
         {
-          name: "GTDC HiAce Safari Minibus",
+          name: "UGBS HiAce Safari Minibus",
           vehicleType: "Toyota HiAce (15-Seater)",
           plateNumber: "GE 8812 - 24",
           capacity: 15,
@@ -122,7 +122,7 @@ async function main() {
           isAvailable: true,
         },
         {
-          name: "GTDC Expedition Prado 4x4",
+          name: "UGBS Expedition Prado 4x4",
           vehicleType: "Toyota Land Cruiser Prado",
           plateNumber: "GW 1002 - 25",
           capacity: 7,
@@ -132,7 +132,7 @@ async function main() {
         },
       ],
     });
-    console.log("Seeded initial GTDC fleet vehicles.");
+    console.log("Seeded initial UGBS fleet vehicles.");
   }
 
   // Ensure permission exists for Workbench

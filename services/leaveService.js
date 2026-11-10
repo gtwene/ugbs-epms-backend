@@ -321,7 +321,7 @@ async function requestLeave({ employeeId, type, startDate, endDate, reason, evid
 async function uploadEvidence({ file }) {
   if (!file) throw new Error("No file provided");
   const result = await uploadBufferToCloudinary(file.buffer, {
-    folder: "gtdc-eppms/leave-evidence",
+    folder: "ugbs-eppms/leave-evidence",
     public_id: `leave-evidence-${Date.now()}`,
     mimetype: file.mimetype,
   });

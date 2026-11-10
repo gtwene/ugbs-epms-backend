@@ -31,7 +31,7 @@ function flattenRole(boardMember) {
 function boardWelcomeEmailHtml({ firstName, email, tempPassword, loginUrl }) {
   return `
     <p>Hi ${firstName},</p>
-    <p>You've been added as a Board Member on the GTDC Enterprise Performance and Productivity Management System (EPPMS).</p>
+    <p>You've been added as a Board Member on the UGBS Enterprise Performance and Productivity Management System (EPPMS).</p>
     <table cellpadding="6" style="border-collapse:collapse;margin:12px 0;">
       <tr><td><strong>Email</strong></td><td>${email}</td></tr>
       <tr><td><strong>Temporary password</strong></td><td><code>${tempPassword}</code></td></tr>
@@ -101,11 +101,11 @@ async function createBoardMember({
   });
 
   if (tempPassword) {
-    const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://gtdc-eppms.example.com/login";
+    const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://ugbs-eppms.example.com/login";
     // Fire-and-forget — do NOT await, Render will kill the request if SMTP stalls.
     sendEmail({
       to: email,
-      subject: "Your GTDC EPPMS board access",
+      subject: "Your UGBS EPPMS board access",
       text: `Hi ${firstName},\n\nYou've been added as a Board Member on EPPMS.\n\nEmail: ${email}\nTemporary password: ${tempPassword}\n\nSign in at ${loginUrl} (choose "Board Member"). You'll be asked to set your own password before you can do anything else.`,
       html: boardWelcomeEmailHtml({ firstName, email, tempPassword, loginUrl }),
     }).catch((err) => console.error("Failed to send board welcome email:", err.message));
@@ -200,11 +200,11 @@ async function resetPassword(id) {
   });
   await authService.revokeRefreshTokensForBoardMember(id);
 
-  const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://gtdc-eppms.example.com/login";
+  const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://ugbs-eppms.example.com/login";
   // Fire-and-forget — do NOT await, Render will kill the request if SMTP stalls.
   sendEmail({
     to: existing.email,
-    subject: "Your GTDC EPPMS board access has been reset",
+    subject: "Your UGBS EPPMS board access has been reset",
     text: `Hi ${existing.firstName || existing.name},\n\nYour EPPMS password was reset by an administrator.\n\nEmail: ${existing.email}\nTemporary password: ${tempPassword}\n\nSign in at ${loginUrl} (choose "Board Member"). You'll be asked to set your own password before you can do anything else.\n\nIf you didn't request this, contact your Super Admin immediately.`,
     html: `
       <p>Hi ${existing.firstName || existing.name},</p>

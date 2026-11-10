@@ -2,7 +2,7 @@ const prisma = require("../config/prisma");
 const notificationService = require("./notificationService");
 
 /**
- * Calculations helper matching GTDC Ghana payroll format:
+ * Calculations helper matching UGBS Ghana payroll format:
  * - CONSO SAL = BASE SALARY + OTHER ALLOW (TRANSPORT & HOUSING)
  * - SSF 5.5%  = Employee SSF contribution (5.5% of BASE or CONSO; standard is 5.5% of Base/Conso)
  * - TAXABLE SAL = CONSO SAL - SSF 5.5% (or Conso Sal depending on policy)

@@ -5,8 +5,8 @@
 //
 // Required env vars:
 //   MAILTRAP_API_TOKEN   — your Mailtrap API token (same value as SMTP_PASS)
-//   EMAIL_FROM           — sender address  e.g. no-reply@gtdc.gov.gh
-//   EMAIL_FROM_NAME      — display name    e.g. "GTDC EPPMS"  (optional)
+//   EMAIL_FROM           — sender address  e.g. no-reply@ugbs.edu.gh
+//   EMAIL_FROM_NAME      — display name    e.g. "UGBS EPPMS"  (optional)
 //
 // Legacy SMTP vars (SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS) are no
 // longer used — you can remove them from Render's env, but leaving them
@@ -15,8 +15,8 @@
 const MAILTRAP_API_URL = "https://send.api.mailtrap.io/api/send";
 
 function resolveFromAddress() {
-  const email = process.env.EMAIL_FROM || "no-reply@gtdc.gov.gh";
-  const name  = process.env.EMAIL_FROM_NAME || "GTDC EPPMS";
+  const email = process.env.EMAIL_FROM || "no-reply@ugbs.edu.gh";
+  const name  = process.env.EMAIL_FROM_NAME || "UGBS EPPMS";
   return { email, name };
 }
 

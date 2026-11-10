@@ -40,8 +40,8 @@ function resolveFormat(mimetype) {
   return MIME_TO_EXTENSION[mimetype];
 }
 
-// folder: Cloudinary folder path, e.g. "gtdc-eppms/task-evidence" or
-// "gtdc-eppms/board-documents". Keeps different upload types organized
+// folder: Cloudinary folder path, e.g. "ugbs-eppms/task-evidence" or
+// "ugbs-eppms/board-documents". Keeps different upload types organized
 // without needing separate Cloudinary accounts/configs.
 // mimetype: the uploaded file's real MIME type (e.g. req.file.mimetype
 // from multer) — used to pick the correct resource_type AND file
@@ -52,7 +52,7 @@ function uploadBufferToCloudinary(buffer, { folder, mimetype, ...options } = {})
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
-        folder: folder || "gtdc-eppms/uploads",
+        folder: folder || "ugbs-eppms/uploads",
         resource_type: resolveResourceType(mimetype),
         ...(format ? { format } : {}),
         ...options,

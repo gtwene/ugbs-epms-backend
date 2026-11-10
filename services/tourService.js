@@ -193,7 +193,7 @@ async function createBooking(data, userId) {
       bookingRef,
       tourType: data.tourType || "ACCRA_BY_NIGHT",
       title: data.title || `${data.tourType || "Tour"} - ${bookingRef}`,
-      officeLocation: data.officeLocation || "GTDC HQ",
+      officeLocation: data.officeLocation || "UGBS HQ",
       dates: datesArray,
       startDate,
       endDate,
@@ -421,7 +421,7 @@ async function getFleetAndDrivers() {
   return {
     vehicles,
     employees,
-    officeLocations: ["GTDC HQ", "GTDC campus", "Assin Manso", "Oda Big Tree"],
+    officeLocations: ["UGBS HQ", "UGBS campus", "Assin Manso", "Oda Big Tree"],
   };
 }
 
@@ -430,7 +430,7 @@ async function getFleetAndDrivers() {
  */
 async function uploadMedia(fileBuffer, mimetype, folder = "tours") {
   const result = await uploadBufferToCloudinary(fileBuffer, {
-    folder: `gtdc-eppms/${folder}`,
+    folder: `ugbs-eppms/${folder}`,
     mimetype,
   });
   return result.secure_url;
@@ -470,15 +470,15 @@ async function getTourMetrics() {
   };
 
   const byOfficeMap = {
-    "GTDC HQ": { office: "GTDC HQ", bookings: 0, pax: 0, revenue: 0 },
-    "GTDC campus": { office: "GTDC campus", bookings: 0, pax: 0, revenue: 0 },
+    "UGBS HQ": { office: "UGBS HQ", bookings: 0, pax: 0, revenue: 0 },
+    "UGBS campus": { office: "UGBS campus", bookings: 0, pax: 0, revenue: 0 },
     "Assin Manso": { office: "Assin Manso", bookings: 0, pax: 0, revenue: 0 },
     "Oda Big Tree": { office: "Oda Big Tree", bookings: 0, pax: 0, revenue: 0 },
   };
 
   const byTouristTypeMap = {
-    "Domestic": { type: "Domestic", label: "Domestic", bookings: 0, pax: 0, fill: "#2f5233" },
-    "Regional (Africa)": { type: "Regional (Africa)", label: "Regional (Africa)", bookings: 0, pax: 0, fill: "#c08a28" },
+    "Domestic": { type: "Domestic", label: "Domestic", bookings: 0, pax: 0, fill: "#3b2a6e" },
+    "Regional (Africa)": { type: "Regional (Africa)", label: "Regional (Africa)", bookings: 0, pax: 0, fill: "#d4a22a" },
     "International": { type: "International", label: "International", bookings: 0, pax: 0, fill: "#2563eb" },
   };
 
@@ -496,8 +496,8 @@ async function getTourMetrics() {
 
   const byPaymentMap = {
     PAID: { status: "PAID", label: "Settled / Paid", count: 0, amount: 0, fill: "#2f7d4f" },
-    PARTIAL: { status: "PARTIAL", label: "Partially Paid", count: 0, amount: 0, fill: "#c08a28" },
-    PENDING: { status: "PENDING", label: "Payment Pending", count: 0, amount: 0, fill: "#b3402c" },
+    PARTIAL: { status: "PARTIAL", label: "Partially Paid", count: 0, amount: 0, fill: "#d4a22a" },
+    PENDING: { status: "PENDING", label: "Payment Pending", count: 0, amount: 0, fill: "#c9202a" },
   };
 
   // Month-by-month trend (last 6 months)
@@ -540,7 +540,7 @@ async function getTourMetrics() {
     byTypeMap[typeKey].paid += paid;
 
     // By Office
-    const off = b.officeLocation || "GTDC HQ";
+    const off = b.officeLocation || "UGBS HQ";
     if (!byOfficeMap[off]) {
       byOfficeMap[off] = { office: off, bookings: 0, pax: 0, revenue: 0 };
     }
@@ -612,8 +612,8 @@ async function getTourMetrics() {
       outsourcedRentals,
     },
     demographics: [
-      { name: "Male", value: totalMale, fill: "#2f5233" },
-      { name: "Female", value: totalFemale, fill: "#c08a28" },
+      { name: "Male", value: totalMale, fill: "#3b2a6e" },
+      { name: "Female", value: totalFemale, fill: "#d4a22a" },
       { name: "Kids", value: totalKids, fill: "#2563eb" },
     ],
     byTourType: Object.values(byTypeMap),

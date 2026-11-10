@@ -1,7 +1,7 @@
 {
-  "name": "gtdc-eppms-backend",
+  "name": "ugbs-eppms-backend",
   "version": "1.0.0",
-  "description": "GTDC Enterprise Productivity & HR Management System - Backend API",
+  "description": "UGBS Enterprise Productivity & HR Management System - Backend API",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -77,7 +77,7 @@ async function uploadAttachment({ noticeId, file, actingUser }) {
   await assertIsDraftOwner(notice, actingUser);
 
   const result = await uploadBufferToCloudinary(file.buffer, {
-    folder: "gtdc-eppms/notices",
+    folder: "ugbs-eppms/notices",
     public_id: `notice-${noticeId}-${Date.now()}`,
     mimetype: file.mimetype,
   });

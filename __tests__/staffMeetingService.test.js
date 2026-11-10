@@ -5,7 +5,7 @@ const dailyClient = require("../config/dailyClient");
 jest.mock("../config/dailyClient", () => ({
   createRoom: jest.fn().mockResolvedValue({
     name: "mock-daily-room",
-    url: "https://gtdc-test.daily.co/mock-daily-room",
+    url: "https://ugbs-test.daily.co/mock-daily-room",
   }),
   deleteRoom: jest.fn().mockResolvedValue(true),
 }));

@@ -9,7 +9,7 @@ async function beginEnrollment(boardMemberId) {
   if (!boardMember) throw new Error("Board member not found");
 
   const secret = authenticator.generateSecret();
-  const otpauthUrl = authenticator.keyuri(boardMember.email, "GTDC Board", secret);
+  const otpauthUrl = authenticator.keyuri(boardMember.email, "UGBS Board", secret);
   const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl);
 
   // Store the secret now, but mfaEnabled stays false until they confirm

@@ -25,7 +25,7 @@ async function uploadDocument({ title, file, boardMeetingId, actingUser }) {
   }
 
   const result = await uploadBufferToCloudinary(file.buffer, {
-    folder: "gtdc-eppms/board-documents",
+    folder: "ugbs-eppms/board-documents",
     public_id: `board-doc-${Date.now()}`,
     mimetype: file.mimetype,
   });

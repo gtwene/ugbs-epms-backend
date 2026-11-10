@@ -6,7 +6,7 @@ async function create(req, res) {
     let attachmentUrl, attachmentType;
     if (req.file) {
       const result = await uploadBufferToCloudinary(req.file.buffer, {
-        folder: "gtdc-eppms/ceo-schedule",
+        folder: "ugbs-eppms/ceo-schedule",
         public_id: `schedule-${Date.now()}`,
         mimetype: req.file.mimetype,
       });
@@ -33,7 +33,7 @@ async function update(req, res) {
     let attachmentUrl, attachmentType;
     if (req.file) {
       const result = await uploadBufferToCloudinary(req.file.buffer, {
-        folder: "gtdc-eppms/ceo-schedule",
+        folder: "ugbs-eppms/ceo-schedule",
         public_id: `schedule-${req.params.id}-${Date.now()}`,
         mimetype: req.file.mimetype,
       });

@@ -63,7 +63,7 @@ async function createMeeting({ title, scope, committeeId, scheduledAt, location,
   // If no link was manually supplied, auto-provision a Daily.co room —
   // this is the actual "use Daily.co" integration, not just a URL field.
   if (needsVideoLink && !meetingLink) {
-    const roomName = `gtdc-meeting-${meeting.id}`;
+    const roomName = `ugbs-meeting-${meeting.id}`;
     // Room stays joinable until 4 hours after the scheduled start, to allow
     // for meetings that run long.
     const expiresAt = new Date(scheduledDate.getTime() + 4 * 60 * 60 * 1000);
@@ -160,7 +160,7 @@ async function updateMeeting(id, { title, scheduledAt, location, mode, meetingLi
   } else if (needsVideoLink && !existing.meetingLink && !meetingLink) {
     // Newly needs a link and doesn't have one — provision one, same as at
     // creation time.
-    const roomName = `gtdc-meeting-${existing.id}`;
+    const roomName = `ugbs-meeting-${existing.id}`;
     const expiresAt = new Date(scheduledDate.getTime() + 4 * 60 * 60 * 1000);
     const room = await dailyClient.createRoom({ name: roomName, expiresAt });
     if (!room) {

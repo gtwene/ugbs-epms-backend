@@ -217,7 +217,7 @@ async function createPayrollRun({ month, year, paymentDate, createdById, notes }
     return {
       employeeId: emp.id,
       employeeName,
-      employeeNumber: emp.staffId || `GTDC-${emp.id}`,
+      employeeNumber: emp.staffId || `UGBS-${emp.id}`,
       designation,
       department: departmentName,
       bankName: emp.bankName,
@@ -596,7 +596,7 @@ async function generateVoucherForPayroll(runId, actorId) {
     type: "TRANSFER",
     entryType: "DEBIT",
     date: run.paymentDate,
-    payee: `GTDC Staff Payroll - ${run.month} ${run.year}`,
+    payee: `UGBS Staff Payroll - ${run.month} ${run.year}`,
     details: `Official monthly staff compensation and statutory deductions for ${run.month} ${run.year}. Total Net: GHS ${run.totalNet.toLocaleString()}, SSNIT: GHS ${run.totalSsf.toLocaleString()}, GRA PAYE: GHS ${run.totalPayeTax.toLocaleString()}.`,
     preparedById: Number(actorId),
     lineItems,

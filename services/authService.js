@@ -122,7 +122,7 @@ function generateTempPassword() {
 function welcomeEmailHtml({ firstName, staffId, email, tempPassword, loginUrl }) {
   return `
     <p>Hi ${firstName},</p>
-    <p>An account has been created for you on the GTDC Enterprise Performance and Productivity Management System (EPPMS).</p>
+    <p>An account has been created for you on the UGBS Enterprise Performance and Productivity Management System (EPPMS).</p>
     <table cellpadding="6" style="border-collapse:collapse;margin:12px 0;">
       <tr><td><strong>Staff ID</strong></td><td>${staffId}</td></tr>
       <tr><td><strong>Email</strong></td><td>${email}</td></tr>
@@ -167,13 +167,13 @@ async function register({ staffId, firstName, lastName, email, role, departmentI
     include: { role: true },
   });
 
-  const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://gtdc-eppms.example.com/login";
+  const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://ugbs-eppms.example.com/login";
 
   // ── Email (fire-and-forget) ───────────────────────────────────────────────
   // Uses Mailtrap HTTP API (HTTPS/443) — not SMTP — so it works on Render.
   sendEmail({
     to: email,
-    subject: "Your GTDC EPPMS account",
+    subject: "Your UGBS EPPMS account",
     text: `Hi ${firstName},\n\nYour EPPMS account has been created.\n\nStaff ID: ${staffId}\nEmail: ${email}\nTemporary password: ${tempPassword}\n\nSign in at ${loginUrl}. You'll be asked to set your own password before you can do anything else.`,
     html: welcomeEmailHtml({ firstName, staffId, email, tempPassword, loginUrl }),
   }).catch((err) => console.error("Failed to send welcome email:", err.message));
@@ -182,7 +182,7 @@ async function register({ staffId, firstName, lastName, email, role, departmentI
   // Skips silently if MNOTIFY_API_KEY is not yet configured.
   sendSms({
     to:  employee.phone,
-    msg: `GTDC EPPMS: Hi ${firstName}, your account has been created. Staff ID: ${staffId}, Temp password: ${tempPassword}. Login: ${loginUrl}`,
+    msg: `UGBS EPPMS: Hi ${firstName}, your account has been created. Staff ID: ${staffId}, Temp password: ${tempPassword}. Login: ${loginUrl}`,
   }).catch((err) => console.error("Failed to send welcome SMS:", err.message));
 
 

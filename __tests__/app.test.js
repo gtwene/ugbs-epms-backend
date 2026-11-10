@@ -37,7 +37,7 @@ describe("POST /auth/register authorization", () => {
       staffId: "S001",
       firstName: "Ama",
       lastName: "Owusu",
-      email: "ama@gtdc.gov.gh",
+      email: "ama@ugbs.edu.gh",
       password: "short",
     });
     expect(res.statusCode).toBe(401);

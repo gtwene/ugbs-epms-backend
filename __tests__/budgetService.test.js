@@ -29,7 +29,7 @@ describe("budget source aggregation", () => {
       {
         entryType: "DEBIT",
         lineItems: [
-          { description: "Office supplies GTDC-123", amount: 100.105 },
+          { description: "Office supplies UGBS-123", amount: 100.105 },
           { description: "office supplies", amount: 50 },
         ],
       },
@@ -135,7 +135,7 @@ describe("budget source aggregation", () => {
   });
 
   test("redacts contact and staff identifiers while preserving currency values and years", () => {
-    expect(redactIdentifiers("GHS 1200 in 2026; GTDC-009; 0241234567; person@example.com"))
+    expect(redactIdentifiers("GHS 1200 in 2026; UGBS-009; 0241234567; person@example.com"))
       .toBe("GHS 1200 in 2026; [staff identifier redacted]; [phone redacted]; [email redacted]");
   });
 

@@ -64,7 +64,7 @@ async function uploadAndShareDocument({
 
   // Upload to Cloudinary
   const uploadResult = await uploadBufferToCloudinary(file.buffer, {
-    folder: parsedIsPrivate ? "gtdc-eppms/vault" : "gtdc-eppms/documents",
+    folder: parsedIsPrivate ? "ugbs-eppms/vault" : "ugbs-eppms/documents",
     public_id: `doc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     mimetype: parsedIsEncrypted ? "application/octet-stream" : file.mimetype,
   });

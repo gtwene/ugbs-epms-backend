@@ -483,7 +483,7 @@ async function uploadSignatureImage(base64, publicIdPrefix, mimetype) {
   const buffer = Buffer.from(rawBase64, "base64");
 
   const result = await uploadBufferToCloudinary(buffer, {
-    folder: "gtdc-eppms/vouchers",
+    folder: "ugbs-eppms/vouchers",
     public_id: `${publicIdPrefix}-${Date.now()}`,
     mimetype: actualMimetype,
   });

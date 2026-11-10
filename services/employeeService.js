@@ -184,13 +184,13 @@ async function resetPassword(id) {
   });
   await authService.revokeRefreshTokensForEmployee(validId);
 
-  const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://gtdc-eppms.example.com/login";
+  const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://ugbs-eppms.example.com/login";
 
   // ── Email (fire-and-forget) ───────────────────────────────────────────────
   // Uses Mailtrap HTTP API (HTTPS/443) — not SMTP — so it works on Render.
   sendEmail({
     to: existing.email,
-    subject: "Your GTDC EPPMS password has been reset",
+    subject: "Your UGBS EPPMS password has been reset",
     text: `Hi ${existing.firstName},\n\nYour EPPMS password was reset by an administrator.\n\nStaff ID: ${existing.staffId}\nEmail: ${existing.email}\nTemporary password: ${tempPassword}\n\nSign in at ${loginUrl}. You'll be asked to set your own password before you can do anything else.\n\nIf you didn't request this, contact your Super Admin immediately.`,
     html: `
       <p>Hi ${existing.firstName},</p>
@@ -209,7 +209,7 @@ async function resetPassword(id) {
   // Sends via mNotify. Skips silently if MNOTIFY_API_KEY is not yet set.
   sendSms({
     to:  existing.phone,
-    msg: `GTDC EPPMS: Hi ${existing.firstName}, your password was reset by an admin. Temp password: ${tempPassword}. Login: ${loginUrl}`,
+    msg: `UGBS EPPMS: Hi ${existing.firstName}, your password was reset by an admin. Temp password: ${tempPassword}. Login: ${loginUrl}`,
   }).catch((err) => console.error("Failed to send password reset SMS:", err.message));
 
   return {

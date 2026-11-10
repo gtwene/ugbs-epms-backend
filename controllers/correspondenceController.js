@@ -6,7 +6,7 @@ async function log(req, res) {
     let attachmentUrl, attachmentType;
     if (req.file) {
       const result = await uploadBufferToCloudinary(req.file.buffer, {
-        folder: "gtdc-eppms/correspondence",
+        folder: "ugbs-eppms/correspondence",
         public_id: `correspondence-${Date.now()}`,
         mimetype: req.file.mimetype,
       });

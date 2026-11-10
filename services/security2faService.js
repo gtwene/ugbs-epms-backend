@@ -4,7 +4,7 @@ const prisma = require("../config/prisma");
 const { sendEmail } = require("../config/mailer");
 const { sendSMS } = require("../config/smsGateway");
 
-const JWT_SECRET = process.env.JWT_SECRET || "gtdc-jwt-secret-key-change-in-production";
+const JWT_SECRET = process.env.JWT_SECRET || "ugbs-jwt-secret-key-change-in-production";
 const OTP_EXPIRY_MINUTES = 10;
 const TOKEN_EXPIRY_MINUTES = 30; // 30 minutes active 2FA session
 
@@ -57,17 +57,17 @@ async function generateAndSendOtp(employeeId, purpose = "FINANCIAL_2FA") {
     },
   });
 
-  const subject = "GTDC Security Verification Code (2FA)";
-  const textMessage = `Hello ${employee.firstName},\n\nYour GTDC Two-Factor Authentication (2FA) verification code for accessing financial vouchers and confidential payslips is: ${code}\n\nThis code will expire in ${OTP_EXPIRY_MINUTES} minutes. Do not share this code with anyone.`;
+  const subject = "UGBS Security Verification Code (2FA)";
+  const textMessage = `Hello ${employee.firstName},\n\nYour UGBS Two-Factor Authentication (2FA) verification code for accessing financial vouchers and confidential payslips is: ${code}\n\nThis code will expire in ${OTP_EXPIRY_MINUTES} minutes. Do not share this code with anyone.`;
   const htmlMessage = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #ffffff;">
       <div style="text-align: center; margin-bottom: 20px;">
-        <h2 style="color: #2f5233; margin: 0; text-transform: uppercase; font-size: 20px; letter-spacing: 1px;">Ghana Tourism Development Company</h2>
+        <h2 style="color: #3b2a6e; margin: 0; text-transform: uppercase; font-size: 20px; letter-spacing: 1px;">University of Ghana Business School</h2>
         <p style="color: #6b7280; font-size: 13px; margin-top: 4px;">Security &amp; Financial Access Control (2FA)</p>
       </div>
-      <div style="background-color: #f9fafb; border: 1px dashed #2f5233; border-radius: 8px; padding: 20px; text-align: center; margin: 24px 0;">
+      <div style="background-color: #f9fafb; border: 1px dashed #3b2a6e; border-radius: 8px; padding: 20px; text-align: center; margin: 24px 0;">
         <span style="display: block; font-size: 12px; color: #4b5563; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Your One-Time Passcode (OTP)</span>
-        <span style="display: block; font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #1f3a22; font-family: monospace;">${code}</span>
+        <span style="display: block; font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #281c4f; font-family: monospace;">${code}</span>
         <span style="display: block; font-size: 12px; color: #9ca3af; margin-top: 8px;">Valid for ${OTP_EXPIRY_MINUTES} minutes</span>
       </div>
       <p style="font-size: 14px; color: #374151; line-height: 1.5;">
@@ -77,7 +77,7 @@ async function generateAndSendOtp(employeeId, purpose = "FINANCIAL_2FA") {
         If you did not request this verification code, please inform the IT / Systems Administrator immediately.
       </p>
       <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; text-align: center;">
-        &copy; ${new Date().getFullYear()} GTDC EPPMS Enterprise Portal. All rights reserved.
+        &copy; ${new Date().getFullYear()} UGBS EPPMS Enterprise Portal. All rights reserved.
       </div>
     </div>
   `;
@@ -100,7 +100,7 @@ async function generateAndSendOtp(employeeId, purpose = "FINANCIAL_2FA") {
     tasks.push(
       sendSMS({
         to: employee.phone,
-        message: `GTDC 2FA Code: ${code}. Valid for ${OTP_EXPIRY_MINUTES}m for Voucher & Payslip access. Do not share.`,
+        message: `UGBS 2FA Code: ${code}. Valid for ${OTP_EXPIRY_MINUTES}m for Voucher & Payslip access. Do not share.`,
       }).catch((err) => console.warn("2FA SMS dispatch warning:", err.message))
     );
   }

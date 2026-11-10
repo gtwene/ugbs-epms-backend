@@ -21,7 +21,7 @@ function redactIdentifiers(value) {
   return String(value)
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email redacted]")
     .replace(/\b(?:\+?233|0)\s?\d(?:[\s-]?\d){8,9}\b/g, "[phone redacted]")
-    .replace(/\bGTDC[-\s]?[A-Z0-9-]{2,}\b/gi, "[staff identifier redacted]")
+    .replace(/\bUGBS[-\s]?[A-Z0-9-]{2,}\b/gi, "[staff identifier redacted]")
     .replace(/\b(?:staff|employee)\s*(?:id|no\.?|number)\b\s*[:#-]?\s*[A-Z0-9-]{2,}\b/gi, "[staff identifier redacted]")
     .replace(/\b(?:account|acct|bank)\s*(?:number|no\.?)?\s*[:#-]?\s*[A-Z0-9-]{5,}\b/gi, "[account redacted]");
 }

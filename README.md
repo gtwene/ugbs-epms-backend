@@ -1,4 +1,4 @@
-# GTDC EPPMS Backend
+# UGBS EPPMS Backend
 
 Phase 1 (Foundation & Core HR), Phase 2 (Attendance & Daily Task Management), and Phase 3
 (KPI/Target Management + Reporting Rollups) API, plus notifications, validation, and security hardening.
@@ -6,7 +6,7 @@ Phase 1 (Foundation & Core HR), Phase 2 (Attendance & Daily Task Management), an
 ## Structure
 
 ```
-gtdc-eppms-backend/
+ugbs-eppms-backend/
   app.js              — Express app, middleware, route mounting
   server.js           — entry point
   /routes             — route definitions
@@ -51,11 +51,11 @@ No `src/` folder — matches the flat structure convention.
    Creates 2 departments, 1 office location (Accra HQ coordinates, 100m radius), 2 KPIs, and one
    account per role — all using the password `Password123!` (change this in `prisma/seed.js` before
    using it anywhere beyond local development):
-   - `ceo@gtdc.gov.gh` — CEO
-   - `deputyceo@gtdc.gov.gh` — Deputy CEO
-   - `hr@gtdc.gov.gh` — HR
-   - `supervisor@gtdc.gov.gh` — Supervisor (Ama's supervisor)
-   - `employee@gtdc.gov.gh` — Employee
+   - `ceo@ugbs.edu.gh` — CEO
+   - `deputyceo@ugbs.edu.gh` — Deputy CEO
+   - `hr@ugbs.edu.gh` — HR
+   - `supervisor@ugbs.edu.gh` — Supervisor (Ama's supervisor)
+   - `employee@ugbs.edu.gh` — Employee
 
    Safe to re-run — uses `upsert`/`findFirst-or-create` throughout, so it won't duplicate records.
 
@@ -143,11 +143,11 @@ and voucher creators see awards submitted to Finance.
 
 ## Setting up an office location (needed before attendance check-in works)
 
-If you ran `npm run prisma:seed`, one is already created for you ("GTDC Head Office", Accra coordinates,
+If you ran `npm run prisma:seed`, one is already created for you ("UGBS Head Office", Accra coordinates,
 100m radius). To add another manually:
 ```
 POST /setup/office-locations
-{ "name": "GTDC Head Office", "latitude": 5.6037, "longitude": -0.1870, "radiusMeters": 100 }
+{ "name": "UGBS Head Office", "latitude": 5.6037, "longitude": -0.1870, "radiusMeters": 100 }
 ```
 (Requires an HR or CEO account.)
 
@@ -156,7 +156,7 @@ POST /setup/office-locations
 Sign up at cloudinary.com, grab your Cloud Name, API Key, and API Secret from the dashboard,
 and add them to `.env`. Evidence photos/videos uploaded via `POST /tasks/evidence/upload`
 are streamed directly to Cloudinary (in-memory, never written to disk) into a
-`gtdc-eppms/task-evidence` folder, and the returned secure URL is saved against the task.
+`ugbs-eppms/task-evidence` folder, and the returned secure URL is saved against the task.
 
 ## Core endpoints
 
@@ -318,14 +318,14 @@ normal internet access), `app.test.js` should run the same way — worth confirm
 
 ## Board Governance Module (Phase 1 + 2)
 
-A separate module for GTDC Board activity — member profiles, committees, meeting scheduling,
+A separate module for UGBS Board activity — member profiles, committees, meeting scheduling,
 invitations/RSVP, digital check-in with a quorum dashboard, and minutes with version history and
 approval. Reuses the same Approval and Notification engines as the rest of the system rather than
 building parallel ones.
 
 ### Why board members aren't just Employees
 
-Many board members are external directors with no GTDC staff account, so they can't log in the way
+Many board members are external directors with no UGBS staff account, so they can't log in the way
 HR/CEO do. `BoardMember` is a separate model:
 
 - **Linked** — `employeeId` is set when someone is both staff and a board member (e.g. the CEO). They
@@ -476,7 +476,7 @@ meeting), and the deterministic half of the AI assistant.
 | DELETE | /board/documents/:id | Remove a document |
 
 Upload/delete need `board.manage`; viewing needs `board.view` (or being a board member — same
-oversight pattern as everything else in this module). Files go to the `gtdc-eppms/board-documents`
+oversight pattern as everything else in this module). Files go to the `ugbs-eppms/board-documents`
 Cloudinary folder. The buffer-upload helper is now shared (`utils/cloudinaryUpload.js`) — task evidence
 uploads were refactored to use the same one instead of duplicating it.
 

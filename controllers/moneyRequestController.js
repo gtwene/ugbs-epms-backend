@@ -37,7 +37,7 @@ async function uploadAttachment(req, res) {
     const requestId = req.params.id;
 
     const result = await uploadBufferToCloudinary(req.file.buffer, {
-      folder: "gtdc-eppms/money-request-attachments",
+      folder: "ugbs-eppms/money-request-attachments",
       public_id: `money-request-${requestId}-${Date.now()}`,
       mimetype: req.file.mimetype,
     });
