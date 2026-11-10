@@ -1,0 +1,1761 @@
+// UGBS EPPMS — Prisma schema (PostgreSQL)
+// Phase 1 (Foundation & Core HR) + Phase 2 (Attendance & Daily Task Management)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Roles used to be a fixed enum (EMPLOYEE/SUPERVISOR/HR/DEPUTY_CEO/CEO/
+// SUPER_ADMIN) — now a real table so Super Admin can create new roles
+// (e.g. "BOARD_CHAIRMAN") without a code change. `name` is what every
+// existing requireRole("HR", "CEO", ...) check compares against — the API
+// still returns employee.role as a plain string (e.g. "CEO") for backward
+// compatibility; roleId/the relation are internal.
+model Role {
+  id           Int              @id @default(autoincrement())
+  name         String           @unique // e.g. "CEO", "HR", "BOARD_CHAIRMAN"
+  description  String?
+  isSystemRole Boolean          @default(false) // seeded defaults — protect these from deletion in the UI
+  permissions  RolePermission[]
+  employees    Employee[]
+  boardMembers BoardMember[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+// A catalog of discrete rights (e.g. "employees.create", "tasks.approve").
+// Seeded now as groundwork; existing routes still enforce access via
+// requireRole(role.name) checks, not these permissions yet — that migration
+// happens in a later pass, deliberately kept separate to avoid rewriting
+// every protected route at once.
+model Permission {
+  id          Int              @id @default(autoincrement())
+  key         String           @unique // e.g. "employees.create"
+  description String?
+  roles       RolePermission[]
+  createdAt   DateTime         @default(now())
+}
+
+model RolePermission {
+  id           Int        @id @default(autoincrement())
+  roleId       Int
+  role         Role       @relation(fields: [roleId], references: [id])
+  permissionId Int
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@unique([roleId, permissionId])
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  MATERNITY
+  PATERNITY
+  COMPASSIONATE
+  UNPAID
+  OTHER
+}
+
+// Leave types that legally/organizationally require documentary proof
+// before a request can even be submitted (item 8). Kept as a plain JS
+// constant in leaveService rather than duplicated here.
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TaskStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUBMITTED
+  VERIFIED
+  COMPLETED
+  REJECTED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  OUTSIDE_GEOFENCE
+  LATE
+  ABSENT
+}
+
+model Department {
+  id              Int              @id @default(autoincrement())
+  name            String           @unique
+  employees       Employee[]
+  actions         Action[]
+  sharedDocuments SharedDocument[]
+  staffMeetings   StaffMeeting[]
+  createdAt       DateTime         @default(now())
+}
+
+model Employee {
+  id                 Int         @id @default(autoincrement())
+  staffId            String      @unique
+  firstName          String
+  lastName           String
+  email              String      @unique
+  phone              String?
+  passwordHash       String
+  mustChangePassword Boolean     @default(false) // true right after Super Admin creates the account; cleared once the employee sets their own password
+  roleId             Int
+  role               Role        @relation(fields: [roleId], references: [id])
+  departmentId       Int?
+  department         Department? @relation(fields: [departmentId], references: [id])
+  supervisorId       Int?
+  supervisor         Employee?   @relation("Supervision", fields: [supervisorId], references: [id])
+  subordinates       Employee[]  @relation("Supervision")
+  position           String?
+  dateHired          DateTime?
+  active             Boolean     @default(true)
+  annualLeaveDays    Int         @default(21) // item 7: Super Admin-configurable yearly leave quota
+
+  // Compensation & Payroll Profile
+  baseSalary          Float?      @default(0)
+  transportAllowance  Float?      @default(0)
+  housingAllowance    Float?      @default(0)
+  otherAllowances     Float?      @default(0)
+  ssnitNumber         String?
+  tinNumber           String? // Ghana Card / TIN
+  bankName            String?
+  bankBranch          String?
+  bankAccountNumber   String?
+
+  attendances             Attendance[]
+  tasks                   Task[]
+  leaveRequests           LeaveRequest[]
+  approvalsMade           ApprovalStep[]       @relation("ApproverRelation")
+  approvalOverridesMade   ApprovalStep[]       @relation("ApprovalOverrideRelation")
+  notifications           Notification[]
+  procurementRequests     ProcurementRequest[] @relation("ProcurementRequestedBy")
+  kras                    KRA[]
+  targets                 Target[]
+  refreshTokens           RefreshToken[]
+  boardMemberProfile      BoardMember? // set only if this employee also sits on the board
+  minutesEdits            MinutesVersion[]
+  responsibleActions      Action[]
+  taskUpdates             TaskUpdate[]
+  tasksAssigned           Task[]               @relation("TaskAssignedBy")
+  tasksApproverOn         Task[]               @relation("TaskDesignatedApprover") // item 5
+  projectsCreated         Project[]            @relation("ProjectCreatedBy")
+  projectMemberships      ProjectMember[]
+  contributions           Contribution[]
+  vouchersPrepared        Voucher[]            @relation("VoucherPreparedBy")
+  vouchersAuthorised      Voucher[]            @relation("VoucherAuthoriser")
+  vouchersApproved        Voucher[]            @relation("VoucherApprover")
+  noticesCreated          Notice[]             @relation("NoticeCreatedByEmployee")
+  noticesApproved         Notice[]             @relation("NoticeApproverEmployee")
+  moneyRequestsMade       MoneyRequest[]       @relation("MoneyRequestedBy")
+  correspondenceLogged    Correspondence[]     @relation("CorrespondenceLoggedBy")
+  correspondenceAssigned  Correspondence[]     @relation("CorrespondenceAssignedTo")
+  scheduleItemsCreated    ScheduleItem[]
+  visitorsHosted          VisitorLog[]         @relation("VisitorHost")
+  visitorsLogged          VisitorLog[]         @relation("VisitorLoggedBy")
+  payslips                Payslip[]            @relation("EmployeePayslips")
+  payslipsCreated         Payslip[]            @relation("PayslipsCreatedBy")
+  payrollRunsCreated      PayrollRun[]         @relation("PayrollCreatedBy")
+  payrollRunsApproved     PayrollRun[]         @relation("PayrollApprovedBy")
+  payrollItems            PayrollItem[]
+  sharedDocumentsSent     SharedDocument[]     @relation("SharedDocumentsSent")
+  sharedDocumentsReceived DocumentRecipient[]  @relation("SharedDocumentsReceived")
+  canOrganizeMeetings     Boolean              @default(false)
+  staffMeetingsCreated    StaffMeeting[]       @relation("StaffMeetingsCreated")
+  staffMeetingInvitations StaffMeetingInvitation[] @relation("StaffMeetingInvitations")
+  tourBookingsCreated     TourBooking[]        @relation("TourCreatedBy")
+  toursDriven             TourBooking[]        @relation("DriverEmployee")
+  securityOtps            SecurityOtp[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model OfficeLocation {
+  id           Int          @id @default(autoincrement())
+  name         String
+  latitude     Float
+  longitude    Float
+  radiusMeters Int          @default(100)
+  attendances  Attendance[]
+}
+
+model Attendance {
+  id                Int              @id @default(autoincrement())
+  employeeId        Int
+  employee          Employee         @relation(fields: [employeeId], references: [id])
+  officeLocationId  Int?
+  officeLocation    OfficeLocation?  @relation(fields: [officeLocationId], references: [id])
+  checkInTime       DateTime?
+  checkOutTime      DateTime?
+  checkInLat        Float?
+  checkInLng        Float?
+  checkInAccuracyM  Float? // GPS accuracy radius in meters, from navigator.geolocation
+  checkOutLat       Float?
+  checkOutLng       Float?
+  checkOutAccuracyM Float?
+  checkInNote       String?          @db.Text // item 1: optional note/comment left at check-in
+  checkOutNote      String?          @db.Text // item 1: optional note/comment left at check-out
+  status            AttendanceStatus @default(ABSENT)
+  distanceMeters    Float?
+  date              DateTime         @default(now())
+
+  createdAt DateTime @default(now())
+}
+
+model Task {
+  id                   Int             @id @default(autoincrement())
+  employeeId           Int
+  employee             Employee        @relation(fields: [employeeId], references: [id])
+  assignedById         Int? // set when a supervisor/CEO/etc. assigned this to someone else — null for self-created tasks
+  assignedBy           Employee?       @relation("TaskAssignedBy", fields: [assignedById], references: [id])
+  designatedApproverId Int? // item 5: reviewer pre-chosen by the assigner at creation time, used as the default verifier on submit
+  designatedApprover   Employee?       @relation("TaskDesignatedApprover", fields: [designatedApproverId], references: [id])
+  projectId            Int? // item 6/9/10: optional link into a group Project
+  project              Project?        @relation(fields: [projectId], references: [id])
+  kpiTargetId          Int?
+  kpiTarget            Target?         @relation(fields: [kpiTargetId], references: [id])
+  kpiTargetContribution Float?
+  kpiTargetContributionApplied Boolean @default(false)
+  title                String
+  description          String?         @db.Text
+  resourcesNeeded      String?         @db.Text // item 10
+  status               TaskStatus      @default(NOT_STARTED)
+  progressPercent      Int             @default(0)
+  archived             Boolean         @default(false) // item 2/3: moved to Task History once completed/approved
+  archivedAt           DateTime?
+  dueDate              DateTime?
+  submittedAt          DateTime?
+  verifiedAt           DateTime?
+  evidence             TaskEvidence[]
+  approval             Approval?
+  updates              TaskUpdate[]
+  correspondence       Correspondence?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TaskEvidence {
+  id         Int      @id @default(autoincrement())
+  taskId     Int
+  task       Task     @relation(fields: [taskId], references: [id])
+  fileUrl    String
+  fileType   String
+  uploadedAt DateTime @default(now())
+}
+
+// An ongoing note/status log on a task — addable at ANY task status,
+// including after VERIFIED, so a task doesn't become a dead end once
+// it's signed off. This is separate from evidence (files) and separate
+// from the approval trail (who approved what, when).
+model TaskUpdate {
+  id         Int      @id @default(autoincrement())
+  taskId     Int
+  task       Task     @relation(fields: [taskId], references: [id])
+  employeeId Int
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  note       String   @db.Text
+  createdAt  DateTime @default(now())
+}
+
+model LeaveRequest {
+  id           Int       @id @default(autoincrement())
+  employeeId   Int
+  employee     Employee  @relation(fields: [employeeId], references: [id])
+  type         LeaveType
+  startDate    DateTime
+  endDate      DateTime
+  reason       String?   @db.Text
+  evidenceUrl  String? // item 8: required for SICK / COMPASSIONATE before submission is accepted
+  evidenceType String?
+  approval     Approval?
+
+  createdAt DateTime @default(now())
+}
+
+// Generic approval chain — reused by LeaveRequest, Task verification, KPI sign-off,
+// and now board Minutes approval.
+model Approval {
+  id             Int           @id @default(autoincrement())
+  entityType     String // e.g. "LEAVE_REQUEST", "TASK", "KPI", "MINUTES"
+  leaveRequestId Int?          @unique
+  leaveRequest   LeaveRequest? @relation(fields: [leaveRequestId], references: [id])
+  taskId         Int?          @unique
+  task           Task?         @relation(fields: [taskId], references: [id])
+  minutes        Minutes?
+
+  currentStep Int            @default(1)
+  status      ApprovalStatus @default(PENDING)
+  steps       ApprovalStep[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ApprovalStep {
+  id              Int            @id @default(autoincrement())
+  approvalId      Int
+  approval        Approval       @relation(fields: [approvalId], references: [id])
+  stepOrder       Int
+  approverId      Int?
+  approver        Employee?      @relation("ApproverRelation", fields: [approverId], references: [id])
+  boardApproverId Int?
+  boardApprover   BoardMember?   @relation("BoardApproverRelation", fields: [boardApproverId], references: [id])
+  status          ApprovalStatus @default(PENDING)
+  comment         String?
+  actedAt         DateTime?
+  // Set only when someone with override rights (e.g. the CEO) acts on a
+  // step that wasn't actually assigned to them — approverId above still
+  // shows who the step was originally meant for, this records who
+  // actually made the call, so the audit trail stays honest either way.
+  overriddenById  Int?
+  overriddenBy    Employee?      @relation("ApprovalOverrideRelation", fields: [overriddenById], references: [id])
+}
+
+model Notification {
+  id            Int          @id @default(autoincrement())
+  employeeId    Int?
+  employee      Employee?    @relation(fields: [employeeId], references: [id])
+  boardMemberId Int?
+  boardMember   BoardMember? @relation(fields: [boardMemberId], references: [id])
+  title         String
+  message       String       @db.Text
+  link          String? // frontend path to navigate to when clicked, e.g. "/leave" or "/notices"
+  read          Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+}
+
+model RefreshToken {
+  id            Int          @id @default(autoincrement())
+  employeeId    Int?
+  employee      Employee?    @relation(fields: [employeeId], references: [id])
+  boardMemberId Int?
+  boardMember   BoardMember? @relation(fields: [boardMemberId], references: [id])
+  tokenHash     String       @unique
+  expiresAt     DateTime
+  revoked       Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+}
+
+model KPI {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?  @db.Text
+  weight      Float    @default(1.0) // legacy flat weight — only used for scoring when this KPI isn't linked to a KRA (kraId null)
+  // Optional link into the Performance Management Framework:
+  // Role -> KRA -> KPI -> Task chain (see KRA model below). When set,
+  // this KPI's effective weight in scoring is
+  // kra.weight * weightInKra / 100 instead of the flat `weight` field
+  // above — see utils/kpiScoring.js#effectiveKpiWeight. Optional, like
+  // Task.kpiTargetId, so existing KPIs not organized under a KRA keep
+  // working exactly as before.
+  kraId       Int?
+  kra         KRA?     @relation(fields: [kraId], references: [id])
+  weightInKra Float?   // % this KPI carries within its KRA (e.g. 20 for 20%) — required whenever kraId is set AND includeInWeightedPool is true; a KRA's KPIs' weightInKra should sum to <= 100.
+
+  // §2.1 formula direction — most KPIs are "at least X" (HIGHER_IS_BETTER,
+  // achievement = actual/target). A "zero incidents"/"zero stock-outs"
+  // style KPI is the opposite: LOWER_IS_BETTER, achievement = target/actual
+  // (or an immediate 0 the moment actual > 0, when target is itself 0) —
+  // see utils/kpiScoring.js#computeAchievementRatio.
+  direction   KpiDirection @default(HIGHER_IS_BETTER)
+
+  // §3 roll-up engine — how a linked task's kpiTargetContribution folds
+  // into the Target's actualValue as tasks complete. SUM for cumulative
+  // counts (meals prepared, incidents); AVERAGE for a rolling rate (e.g.
+  // daily pass/fail checklist entries averaging into a period pass rate).
+  rollupMethod RollupMethod @default(SUM)
+
+  // §3 task types — what kind of data a task feeding this KPI should
+  // capture. Drives the input the frontend shows on task creation and,
+  // for CHECK_IN/REPORT, how the contribution is derived automatically
+  // when the task completes (see taskService.js#applyKpiTargetContribution).
+  taskType    KpiTaskType  @default(NUMERIC)
+
+  // §2.2 gating — a KPI can additionally gate the overall result. When
+  // isGating is true, gateType says what a breach (achievement < 100%)
+  // triggers: CAP clamps the employee's overall period score to
+  // gateCapPercent; ESCALATE notifies the supervisor + CEO/HR/Super Admin
+  // without touching the score. includeInWeightedPool distinguishes the
+  // document's two gating patterns: true = "scored + gating" (counts
+  // toward the KRA's 100% pool via weightInKra, as well as gating);
+  // false = "pure gate, outside the pool" (no weight consumed at all).
+  isGating    Boolean      @default(false)
+  gateType    GateType?
+  gateCapPercent Float?    // required when gateType == CAP — the overall score ceiling (0-100) for the period this gate breaches in
+  includeInWeightedPool Boolean @default(true)
+
+  targets     Target[]
+  actions     Action[]
+  createdAt   DateTime @default(now())
+}
+
+enum KpiDirection {
+  HIGHER_IS_BETTER
+  LOWER_IS_BETTER
+}
+
+enum RollupMethod {
+  SUM
+  AVERAGE
+}
+
+enum KpiTaskType {
+  CHECKLIST // pass/fail — contribution is 1 (pass) or 0 (fail)
+  NUMERIC   // free numeric entry (default — unchanged existing behaviour)
+  CHECK_IN  // timestamped check-in — contribution auto-derived as 1 (on time) or 0 (late), against the task's due date/time
+  REPORT    // report/evidence submission — task can't reach COMPLETED without evidence attached; contribution auto-set to 1
+}
+
+enum GateType {
+  CAP
+  ESCALATE
+}
+
+// ============================================================
+// KRA (Key Result Area) — Performance Management Framework:
+// Role -> KRA -> KPI -> Task chain.
+// A KRA is a weighted cluster of one employee's stated duties. Scoped
+// to a single employee rather than a shared job-title template —
+// matches how KPI/Target already work, and each named person has their
+// own weights. One employee's KRA weights should sum to <= 100.
+// ============================================================
+model KRA {
+  id          Int      @id @default(autoincrement())
+  employeeId  Int
+  employee    Employee @relation(fields: [employeeId], references: [id])
+  name        String
+  description String?  @db.Text
+  weight      Float    // % of this employee's overall role this KRA carries, e.g. 50 for 50%
+  kpis        KPI[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Target {
+  id          Int      @id @default(autoincrement())
+  employeeId  Int
+  employee    Employee @relation(fields: [employeeId], references: [id])
+  kpiId       Int
+  kpi         KPI      @relation(fields: [kpiId], references: [id])
+  period      String   // e.g. "2026-08" (monthly) or "2026-Q3" (quarterly) — kept as a plain label
+  targetValue Float
+  actualValue Float?
+  score       Float?   // computed: achievement ratio (see utils/kpiScoring.js#computeAchievementRatio) * the KPI's effective weight
+  // How many task contributions have been folded into actualValue so far —
+  // only meaningful (and only incremented) when kpi.rollupMethod is
+  // AVERAGE, so a running average can be maintained without re-reading
+  // every contributing task each time.
+  contributionCount Int @default(0)
+  // Set from this Target's own achievement ratio whenever kpi.isGating is
+  // true — see taskService.js#applyKpiTargetContribution and
+  // kpiService.js#recordActual, both of which recompute it on every
+  // update. Drives the CAP/ESCALATE behaviour in §2.2 of the framework.
+  gateBreached   Boolean   @default(false)
+  gateBreachedAt DateTime?
+  // Daily/weekly tasks that feed this target — see Task.kpiTargetId. Each
+  // completed one's kpiTargetContribution accumulates into actualValue.
+  tasks       Task[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([employeeId, kpiId, period])
+}
+
+// ============================================================
+// Group Projects — items 6, 9, 10, 14
+// ("My Team" reworked into group projects: a leader creates a project,
+// adds members, and every LEADER on the project — plus the CEO, always —
+// can see it and has approval rights over its tasks. Optionally scoped to
+// a board Committee so a committee chairperson can spin up a project and
+// invite only members of that same committee.)
+// ============================================================
+
+enum ProjectStatus {
+  PIPELINE // item 4: logged as a future/proposed project, not yet actively staffed
+  ACTIVE
+  ARCHIVED
+}
+
+enum ProjectMemberRole {
+  LEADER
+  MEMBER
+}
+
+model Project {
+  id              Int             @id @default(autoincrement())
+  name            String
+  description     String?         @db.Text
+  resourcesNeeded String?         @db.Text // item 10
+  targetAmount    Float? // fundraising-style projects: the goal amount, e.g. "Fundraising" committee project
+  createdById     Int
+  createdBy       Employee        @relation("ProjectCreatedBy", fields: [createdById], references: [id])
+  committeeId     Int? // item 14: set only when this is a board-committee project
+  committee       Committee?      @relation(fields: [committeeId], references: [id])
+  status          ProjectStatus   @default(ACTIVE)
+  members         ProjectMember[]
+  tasks           Task[]
+  contributions   Contribution[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ProjectMember {
+  id         Int               @id @default(autoincrement())
+  projectId  Int
+  project    Project           @relation(fields: [projectId], references: [id])
+  employeeId Int
+  employee   Employee          @relation(fields: [employeeId], references: [id])
+  role       ProjectMemberRole @default(MEMBER)
+  addedAt    DateTime          @default(now())
+
+  @@unique([projectId, employeeId])
+}
+
+enum ContributionStatus {
+  PLEDGED
+  PAID
+}
+
+// A pledge or payment toward a project's fundraising target (item: "e.g.
+// Fundraising" committee/board project). Deliberately allows EITHER a
+// staff Employee OR a standalone external BoardMember to contribute —
+// unlike ProjectMember (Employee-only), fundraising contributions need to
+// come from external directors too, who often have no Employee account at
+// all.
+model Contribution {
+  id            Int                @id @default(autoincrement())
+  projectId     Int
+  project       Project            @relation(fields: [projectId], references: [id])
+  employeeId    Int?
+  employee      Employee?          @relation(fields: [employeeId], references: [id])
+  boardMemberId Int?
+  boardMember   BoardMember?       @relation(fields: [boardMemberId], references: [id])
+  amount        Float
+  status        ContributionStatus @default(PLEDGED)
+  note          String?            @db.Text
+  paidAt        DateTime?
+
+  createdAt DateTime @default(now())
+}
+
+// ============================================================
+// Board Governance Module — Phase 1 (Foundation) + Phase 2 (Meetings & Minutes)
+// ============================================================
+
+// A board member is NOT the same as an Employee — many are external directors
+// with no GTDC staff account. employeeId links the two ONLY when a board
+// member is also staff (e.g. the CEO sits on the board). passwordHash is only
+// used for standalone login (external members); staff members log in through
+// their existing Employee account instead.
+model BoardMember {
+  id                 Int       @id @default(autoincrement())
+  employeeId         Int?      @unique
+  employee           Employee? @relation(fields: [employeeId], references: [id])
+  firstName          String
+  lastName           String
+  email              String    @unique
+  phone              String?
+  passwordHash       String?
+  mustChangePassword Boolean   @default(false) // standalone board members only — true right after creation, cleared once they set their own password
+  title              String? // display label only, e.g. "Board Chairman" — roleId below is what actually grants authority
+  roleId             Int? // optional: gives a standalone (no Employee account) board member real permissions
+  role               Role?     @relation(fields: [roleId], references: [id])
+  appointedDate      DateTime?
+  tenureEndDate      DateTime?
+  bio                String?   @db.Text
+  active             Boolean   @default(true)
+  mfaSecret          String? // TOTP secret, set once MFA is enrolled
+  mfaEnabled         Boolean   @default(false)
+
+  committeeMemberships           CommitteeMembership[]
+  conflictOfInterestDeclarations ConflictOfInterestDeclaration[]
+  meetingInvitations             MeetingInvitation[]
+  meetingAttendances             MeetingAttendance[]
+  refreshTokens                  RefreshToken[]
+  boardApprovalsMade             ApprovalStep[]                  @relation("BoardApproverRelation")
+  notifications                  Notification[]
+  voteBallots                    VoteBallot[]
+  evaluationsReceived            BoardEvaluation[]               @relation("EvaluationTarget")
+  evaluationsSubmitted           BoardEvaluation[]               @relation("EvaluationSubmitter")
+  contributions                  Contribution[]
+  noticesCreated                 Notice[]                        @relation("NoticeCreatedByBoardMember")
+  noticesApproved                Notice[]                        @relation("NoticeApproverBoardMember")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum CommitteeRole {
+  CHAIRPERSON
+  VICE_CHAIRPERSON
+  MEMBER
+  SECRETARY
+}
+
+model Committee {
+  id          Int                   @id @default(autoincrement())
+  name        String                @unique // e.g. "Finance & Audit Committee"
+  description String?               @db.Text
+  memberships CommitteeMembership[]
+  meetings    BoardMeeting[]
+  evaluations BoardEvaluation[]
+  projects    Project[] // item 14: committee-scoped group projects
+  createdAt   DateTime              @default(now())
+}
+
+model CommitteeMembership {
+  id            Int           @id @default(autoincrement())
+  committeeId   Int
+  committee     Committee     @relation(fields: [committeeId], references: [id])
+  boardMemberId Int
+  boardMember   BoardMember   @relation(fields: [boardMemberId], references: [id])
+  role          CommitteeRole @default(MEMBER)
+  joinedAt      DateTime      @default(now())
+
+  @@unique([committeeId, boardMemberId])
+}
+
+model ConflictOfInterestDeclaration {
+  id            Int         @id @default(autoincrement())
+  boardMemberId Int
+  boardMember   BoardMember @relation(fields: [boardMemberId], references: [id])
+  decisionId    Int? // when set, this declares a conflict specifically on this decision/vote
+  decision      Decision?   @relation(fields: [decisionId], references: [id])
+  description   String      @db.Text
+  declaredAt    DateTime    @default(now())
+}
+
+enum MeetingScope {
+  BOARD
+  COMMITTEE
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum MeetingMode {
+  IN_PERSON
+  VIRTUAL
+  HYBRID
+}
+
+model BoardMeeting {
+  id            Int           @id @default(autoincrement())
+  title         String
+  scope         MeetingScope  @default(BOARD)
+  committeeId   Int? // set only when scope is COMMITTEE
+  committee     Committee?    @relation(fields: [committeeId], references: [id])
+  scheduledAt   DateTime
+  location      String?
+  mode          MeetingMode   @default(IN_PERSON)
+  meetingLink   String? // Daily.co room URL (auto-provisioned) — required if mode is VIRTUAL or HYBRID
+  dailyRoomName String? // Daily.co room name, so we can delete/manage it later
+  agenda        String?       @db.Text
+  status        MeetingStatus @default(SCHEDULED)
+
+  invitations MeetingInvitation[]
+  attendances MeetingAttendance[]
+  documents   BoardDocument[]
+  minutes     Minutes?
+  decisions   Decision[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum RSVPStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXCUSED
+}
+
+model MeetingInvitation {
+  id             Int          @id @default(autoincrement())
+  boardMeetingId Int
+  boardMeeting   BoardMeeting @relation(fields: [boardMeetingId], references: [id])
+  boardMemberId  Int
+  boardMember    BoardMember  @relation(fields: [boardMemberId], references: [id])
+  rsvpStatus     RSVPStatus   @default(PENDING)
+  respondedAt    DateTime?
+  excuseReason   String?      @db.Text
+
+  @@unique([boardMeetingId, boardMemberId])
+}
+
+enum MeetingAttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  EXCUSED
+  VIRTUAL
+}
+
+model MeetingAttendance {
+  id               Int                     @id @default(autoincrement())
+  boardMeetingId   Int
+  boardMeeting     BoardMeeting            @relation(fields: [boardMeetingId], references: [id])
+  boardMemberId    Int
+  boardMember      BoardMember             @relation(fields: [boardMemberId], references: [id])
+  checkInTime      DateTime?
+  checkInLat       Float?
+  checkInLng       Float?
+  checkInAccuracyM Float?
+  status           MeetingAttendanceStatus @default(ABSENT)
+
+  @@unique([boardMeetingId, boardMemberId])
+}
+
+// Board papers, board packs, previous minutes exports, etc. — same
+// Cloudinary-backed upload pattern as task evidence.
+model BoardDocument {
+  id             Int           @id @default(autoincrement())
+  boardMeetingId Int?
+  boardMeeting   BoardMeeting? @relation(fields: [boardMeetingId], references: [id])
+  title          String
+  fileUrl        String
+  fileType       String
+  uploadedAt     DateTime      @default(now())
+}
+
+enum MinutesStatus {
+  DRAFT
+  UNDER_REVIEW
+  APPROVED
+}
+
+model Minutes {
+  id             Int              @id @default(autoincrement())
+  boardMeetingId Int              @unique
+  boardMeeting   BoardMeeting     @relation(fields: [boardMeetingId], references: [id])
+  content        String           @db.Text
+  documentUrl    String? // item 7: an uploaded minutes document (PDF/Word/etc), alongside the text content
+  documentType   String?
+  status         MinutesStatus    @default(DRAFT)
+  approvalId     Int?             @unique
+  approval       Approval?        @relation(fields: [approvalId], references: [id])
+  versions       MinutesVersion[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MinutesVersion {
+  id                 Int       @id @default(autoincrement())
+  minutesId          Int
+  minutes            Minutes   @relation(fields: [minutesId], references: [id])
+  content            String    @db.Text
+  editedByEmployeeId Int?
+  editedByEmployee   Employee? @relation(fields: [editedByEmployeeId], references: [id])
+  editedAt           DateTime  @default(now())
+}
+
+// ============================================================
+// Board Governance Module — Phase 3 (Decision Register & Action Tracker)
+// ============================================================
+
+enum DecisionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  OVERDUE
+}
+
+// A board/committee decision or resolution. Kept separate from Minutes —
+// minutes are the narrative record of a meeting, decisions are the
+// trackable outcomes that get assigned, actioned, and followed up on.
+model Decision {
+  id                Int            @id @default(autoincrement())
+  resolutionNumber  String         @unique // e.g. "GTDC/BD/2026/001"
+  boardMeetingId    Int?
+  boardMeeting      BoardMeeting?  @relation(fields: [boardMeetingId], references: [id])
+  title             String
+  details           String         @db.Text
+  dateApproved      DateTime
+  budgetImplication String?
+  status            DecisionStatus @default(PENDING)
+
+  actions                        Action[]
+  documents                      DecisionDocument[]
+  votes                          Vote[]
+  conflictOfInterestDeclarations ConflictOfInterestDeclaration[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum ActionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  OVERDUE
+}
+
+// One or more trackable follow-up actions per decision — each with its own
+// owner, deadline, budget, and progress, so a single resolution can fan out
+// to several departments if needed.
+model Action {
+  id                    Int          @id @default(autoincrement())
+  decisionId            Int
+  decision              Decision     @relation(fields: [decisionId], references: [id])
+  departmentId          Int?
+  department            Department?  @relation(fields: [departmentId], references: [id])
+  responsibleEmployeeId Int?
+  responsibleEmployee   Employee?    @relation(fields: [responsibleEmployeeId], references: [id])
+  dueDate               DateTime?
+  budget                Float?
+  kpiId                 Int?
+  kpi                   KPI?         @relation(fields: [kpiId], references: [id])
+  progressPercent       Int          @default(0)
+  status                ActionStatus @default(PENDING)
+  evidenceUrl           String?
+  evidenceType          String?
+  reminderSentAt        DateTime? // last time a deadline reminder was sent, to avoid duplicates
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DecisionDocument {
+  id         Int      @id @default(autoincrement())
+  decisionId Int
+  decision   Decision @relation(fields: [decisionId], references: [id])
+  title      String
+  fileUrl    String
+  fileType   String
+  uploadedAt DateTime @default(now())
+}
+
+// ============================================================
+// Board Governance Module — Phase 4 (Voting)
+// ============================================================
+
+enum VotingType {
+  OPEN
+  SECRET
+  ELECTRONIC
+}
+
+enum VoteStatus {
+  OPEN
+  CLOSED
+}
+
+model Vote {
+  id         Int          @id @default(autoincrement())
+  decisionId Int
+  decision   Decision     @relation(fields: [decisionId], references: [id])
+  votingType VotingType
+  status     VoteStatus   @default(OPEN)
+  openedAt   DateTime     @default(now())
+  closedAt   DateTime?
+  ballots    VoteBallot[]
+}
+
+enum BallotChoice {
+  FOR
+  AGAINST
+  ABSTAIN
+}
+
+model VoteBallot {
+  id                  Int           @id @default(autoincrement())
+  voteId              Int
+  vote                Vote          @relation(fields: [voteId], references: [id])
+  boardMemberId       Int
+  boardMember         BoardMember   @relation(fields: [boardMemberId], references: [id])
+  choice              BallotChoice? // null when excludedForConflict is true — no vote was actually cast
+  castAt              DateTime      @default(now())
+  excludedForConflict Boolean       @default(false) // set true if barred from voting due to a declared COI
+
+  @@unique([voteId, boardMemberId])
+}
+
+// ============================================================
+// Board Governance Module — Phase 5 (Governance extras: MFA, evaluation)
+// ============================================================
+
+enum EvaluationType {
+  BOARD
+  DIRECTOR_SELF
+  COMMITTEE
+  CHAIRMAN
+}
+
+// Flexible responses (Json) rather than modeling every possible question as
+// a column — evaluation forms vary by cycle and evaluation type.
+model BoardEvaluation {
+  id                       Int            @id @default(autoincrement())
+  cycle                    String // e.g. "2026 Annual"
+  evaluationType           EvaluationType
+  targetBoardMemberId      Int? // set for DIRECTOR_SELF or CHAIRMAN evaluations
+  targetBoardMember        BoardMember?   @relation("EvaluationTarget", fields: [targetBoardMemberId], references: [id])
+  committeeId              Int? // set for COMMITTEE evaluations
+  committee                Committee?     @relation(fields: [committeeId], references: [id])
+  submittedByBoardMemberId Int
+  submittedByBoardMember   BoardMember    @relation("EvaluationSubmitter", fields: [submittedByBoardMemberId], references: [id])
+  responses                Json // flexible Q&A / scoring structure
+  overallScore             Float?
+  createdAt                DateTime       @default(now())
+}
+
+// Controls what shows in the sidebar, and to whom — Super Admin configures
+// this via /admin/nav-items instead of it being hardcoded in the frontend.
+// roles is stored as Json (an array of role-name strings) since MySQL's
+// Prisma connector doesn't support a native scalar list type the way
+// Postgres does.
+model NavItem {
+  id               Int      @id @default(autoincrement())
+  key              String   @unique // stable identifier, e.g. "board-decisions" — never shown to users
+  href             String
+  label            String
+  icon             String // lucide-react icon name, e.g. "LayoutDashboard" — resolved to a component client-side
+  section          String   @default("main") // "main" or "board" — mirrors the sidebar's two groupings
+  sortOrder        Int      @default(0)
+  roles            Json // array of role-name strings, e.g. ["HR","CEO","SUPER_ADMIN"]
+  permissionKey    String? // optional — anyone holding this permission also sees it, regardless of role
+  requiresEmployee Boolean  @default(false) // hidden for a standalone board member with no staff account
+  boardOversight   Boolean  @default(false) // any board member sees it too, regardless of role/permission
+  enabled          Boolean  @default(true) // Super Admin can hide an item entirely, for everyone
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+enum VoucherType {
+  CHEQUE
+  CASH
+  TRANSFER
+}
+
+enum VoucherEntryType {
+  DEBIT
+  CREDIT
+}
+
+enum VoucherStatus {
+  DRAFT // Accountant still editing
+  PENDING_AUTHORISATION // sent to the chosen Authoriser, awaiting their signature
+  PENDING_APPROVAL // Authoriser signed — now with the final Approver (Chief Exec. Officer)
+  APPROVED // final signature given — permanently locked, read-only, archived for audit
+}
+
+enum ProcurementCategory {
+  STATIONERY
+  UTILITIES
+  TOILETRIES
+  OFFICE_FURNITURE
+  FIXTURES_AND_FURNISHINGS
+  OFFICE_EQUIPMENT
+  EQUIPMENT_SERVICING
+  OTHER
+}
+
+enum ProcurementStatus {
+  SUBMITTED
+  SOURCING
+  SUBMITTED_TO_ACCOUNTANT
+  VOUCHER_RAISED
+  DELIVERY_RECORDED
+  COMPLETED
+  CANCELLED
+}
+
+enum ProcurementPaymentTerm {
+  MOBILIZATION
+  FULL_AFTER_EXECUTION
+}
+
+model ProcurementSupplier {
+  id            Int                 @id @default(autoincrement())
+  name          String              @unique
+  goodsServices String              @db.Text
+  contactName   String?
+  contactPhone  String?
+  active        Boolean             @default(true)
+  quotations    SupplierQuotation[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+}
+
+model ProcurementRequest {
+  id                      Int                          @id @default(autoincrement())
+  requestNumber           String                       @unique
+  title                   String
+  justification           String                       @db.Text
+  requiredByDate          DateTime?
+  status                  ProcurementStatus            @default(SUBMITTED)
+  requestedById           Int
+  requestedBy             Employee                     @relation("ProcurementRequestedBy", fields: [requestedById], references: [id])
+  lineItems               ProcurementRequestLineItem[]
+  quotations              SupplierQuotation[]          @relation("RequestQuotations")
+  selectedQuotationId     Int?                         @unique
+  selectedQuotation       SupplierQuotation?           @relation("ProcurementAwardedQuotation", fields: [selectedQuotationId], references: [id])
+  voucher                 Voucher?
+  accountantSubmittedAt   DateTime?
+  voucherRaisedAt         DateTime?
+  deliveredAt             DateTime?
+  deliveryOnTime          Boolean?
+  deliveryNotes           String?                      @db.Text
+  inspectedAt             DateTime?
+  inspectionPassed        Boolean?
+  inspectionQualityRating Int?
+  inspectionNotes         String?                      @db.Text
+  installationCompleted   Boolean?
+  afterSalesNotes         String?                      @db.Text
+  completedAt             DateTime?
+  createdAt               DateTime                     @default(now())
+  updatedAt               DateTime                     @updatedAt
+
+  @@index([status, createdAt])
+  @@index([requestedById, createdAt])
+}
+
+model ProcurementRequestLineItem {
+  id                   Int                 @id @default(autoincrement())
+  procurementRequestId Int
+  procurementRequest   ProcurementRequest  @relation(fields: [procurementRequestId], references: [id], onDelete: Cascade)
+  category             ProcurementCategory
+  description          String
+  quantity             Float               @default(1)
+  sortOrder            Int                 @default(0)
+
+  @@index([procurementRequestId])
+}
+
+model SupplierQuotation {
+  id                   Int                    @id @default(autoincrement())
+  procurementRequestId Int
+  procurementRequest   ProcurementRequest     @relation("RequestQuotations", fields: [procurementRequestId], references: [id], onDelete: Cascade)
+  supplierId           Int
+  supplier             ProcurementSupplier    @relation(fields: [supplierId], references: [id])
+  quoteNumber          String?
+  quotedPrice          Float
+  qualityRating        Int
+  qualityNotes         String                 @db.Text
+  deliveryDays         Int
+  deliveryNotes        String?                @db.Text
+  installationIncluded Boolean                @default(false)
+  afterSalesService    String?                @db.Text
+  invoiceNumber        String
+  invoiceDate          DateTime
+  invoiceValidUntil    DateTime
+  paymentTerm          ProcurementPaymentTerm
+  mobilizationAmount   Float?
+  evaluationNotes      String?                @db.Text
+  submittedById        Int
+  awardedForRequest    ProcurementRequest?    @relation("ProcurementAwardedQuotation")
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  @@unique([procurementRequestId, supplierId])
+  @@index([supplierId, createdAt])
+}
+
+// Digital Cheque/Cash Payment Voucher, replacing the paper form. An
+// Accountant fills it out (DRAFT), signs it, and sends it to one chosen
+// leader (not a fixed role — picked per voucher). The moment that leader
+// signs, status flips to APPROVED and the whole record becomes
+// permanently immutable — nothing gets deleted, this IS the audit trail.
+model Voucher {
+  id        Int              @id @default(autoincrement())
+  pvNumber  String           @unique // auto-generated sequential, e.g. "PV-2026-0001"
+  type      VoucherType
+  entryType VoucherEntryType @default(DEBIT)
+  status    VoucherStatus    @default(DRAFT)
+
+  date          DateTime
+  payee         String
+  details       String?  @db.Text // free-text summary line, separate from the itemized lineItems below
+  totalAmount   Float    @default(0) // kept in sync with the sum of lineItems whenever they change
+  amountInWords String?  @db.Text // auto-generated from totalAmount at submit time; Accountant can override
+
+  // CHEQUE type only — deliberately left blank by the Accountant at
+  // creation, since the physical cheque doesn't exist yet. Whoever gives
+  // final approval fills this in themselves at sign time, once they've
+  // actually written the cheque.
+  chequeNumber    String?  @db.Text
+  chequeImageUrl  String?
+  chequeImageType String?
+
+  // TRANSFER type only — same timing as the cheque fields above: left
+  // blank at creation, filled in by whoever gives final approval once
+  // they've actually made the transfer. accountNumber also covers a
+  // Mobile Money number, since a "transfer" covers both.
+  transferBankOrMerchant String? @db.Text // bank name, or a merchant/provider name (e.g. an MTN MoMo merchant)
+  transferAccountNumber  String? @db.Text // recipient's account number, or a MoMo phone number
+  transferReference      String? @db.Text
+  transferReceiptUrl     String? // optional — proof of the completed transfer
+  transferReceiptType    String?
+
+  preparedById          Int
+  preparedBy            Employee  @relation("VoucherPreparedBy", fields: [preparedById], references: [id])
+  preparedSignatureText String?
+  preparedSignatureUrl  String? // drawn signature, uploaded as an image
+  preparedAt            DateTime?
+
+  // "Payment Authorised by" — a distinct signing stage from final
+  // approval below, matching the paper form's two separate lines. The
+  // Accountant picks both this person and the final approver when
+  // submitting.
+  authoriserId            Int?
+  authoriser              Employee? @relation("VoucherAuthoriser", fields: [authoriserId], references: [id])
+  authoriserSignatureText String?
+  authoriserSignatureUrl  String?
+  authorisedAt            DateTime?
+
+  // "Payment Approved by" / Chief Exec. Officer — the final signature,
+  // which is what locks the voucher permanently.
+  approverId            Int?
+  approver              Employee? @relation("VoucherApprover", fields: [approverId], references: [id])
+  approverSignatureText String?
+  approverSignatureUrl  String? // drawn signature, uploaded as an image
+  approvedAt            DateTime?
+  declineReason         String?   @db.Text // set when authoriser/approver bounces it back to DRAFT instead of signing
+
+  lineItems            VoucherLineItem[]
+  moneyRequest         MoneyRequest?
+  procurementRequest   ProcurementRequest? @relation(fields: [procurementRequestId], references: [id])
+  procurementRequestId Int?                @unique
+  payrollRun           PayrollRun?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model VoucherLineItem {
+  id          Int     @id @default(autoincrement())
+  voucherId   Int
+  voucher     Voucher @relation(fields: [voucherId], references: [id])
+  description String
+  amount      Float
+  sortOrder   Int     @default(0)
+}
+
+enum NoticeScope {
+  STAFF // visible to any staff login
+  BOARD // visible to any board-member login
+}
+
+enum NoticeSource {
+  MANUAL // written by a person, goes through the approval flow below
+  SYSTEM // auto-posted when a task/project is logged or a leave is approved — published immediately, no approval needed
+}
+
+enum NoticeStatus {
+  DRAFT // still being written, not sent for approval yet
+  PENDING_APPROVAL // sent to the chosen approver, awaiting sign-off
+  PUBLISHED // approved — live on the notice board
+}
+
+// A notice board post. Two separate boards (STAFF/BOARD) rather than one
+// shared feed. Requires a second person's approval before it goes live —
+// same spirit as the voucher approval flow, just a single stage since a
+// notice isn't a legal document with distinct paper signature lines.
+// Either an Employee or a standalone BoardMember can post/approve,
+// mirroring Contribution's dual-principal pattern (external board members
+// have no Employee account).
+model Notice {
+  id       Int          @id @default(autoincrement())
+  scope    NoticeScope
+  source   NoticeSource @default(MANUAL)
+  status   NoticeStatus @default(DRAFT)
+  title    String
+  body     String       @db.Text
+  category String? // free-text label, e.g. "HR", "Finance", "Urgent" — no fixed enum needed
+  pinned   Boolean      @default(false)
+
+  attachmentUrl  String?
+  attachmentType String?
+  expiresAt      DateTime? // optional — once past, it drops off the default feed automatically
+
+  createdByEmployeeId    Int?
+  createdByEmployee      Employee?    @relation("NoticeCreatedByEmployee", fields: [createdByEmployeeId], references: [id])
+  createdByBoardMemberId Int?
+  createdByBoardMember   BoardMember? @relation("NoticeCreatedByBoardMember", fields: [createdByBoardMemberId], references: [id])
+
+  approverEmployeeId    Int?
+  approverEmployee      Employee?    @relation("NoticeApproverEmployee", fields: [approverEmployeeId], references: [id])
+  approverBoardMemberId Int?
+  approverBoardMember   BoardMember? @relation("NoticeApproverBoardMember", fields: [approverBoardMemberId], references: [id])
+  approvedAt            DateTime?
+  declineReason         String?      @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum MoneyRequestStatus {
+  PENDING // waiting on the Accountant
+  ACTIONED // converted into a voucher — see voucherId
+  DECLINED
+}
+
+// "Can I get some money for X" — any employee can ask, the Accountant
+// either converts it straight into a normal Cash/Cheque Payment Voucher
+// (pre-filled, then goes through the exact same sign/authorise/approve
+// flow as any other voucher) or declines it with a reason.
+model MoneyRequest {
+  id            Int                      @id @default(autoincrement())
+  requestedById Int
+  requestedBy   Employee                 @relation("MoneyRequestedBy", fields: [requestedById], references: [id])
+  purpose       String                   @db.Text // overall summary/title — e.g. "Site visit imprest, August"
+  amount        Float // auto-calculated: sum of lineItems
+  status        MoneyRequestStatus       @default(PENDING)
+  voucherId     Int?                     @unique
+  voucher       Voucher?                 @relation(fields: [voucherId], references: [id])
+  declineReason String?                  @db.Text
+  lineItems     MoneyRequestLineItem[]
+  attachments   MoneyRequestAttachment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Itemized expense breakdown — filled in manually one row at a time, or
+// all at once from an uploaded Excel sheet (parsed client-side; the
+// backend just receives the same {description, amount} shape either way).
+model MoneyRequestLineItem {
+  id             Int          @id @default(autoincrement())
+  moneyRequestId Int
+  moneyRequest   MoneyRequest @relation(fields: [moneyRequestId], references: [id])
+  description    String
+  amount         Float
+  sortOrder      Int          @default(0)
+}
+
+// One or more supporting documents (receipts, quotations, memos) for the
+// request as a whole — not tied to any individual line item.
+model MoneyRequestAttachment {
+  id             Int          @id @default(autoincrement())
+  moneyRequestId Int
+  moneyRequest   MoneyRequest @relation(fields: [moneyRequestId], references: [id])
+  fileUrl        String
+  fileName       String?
+  fileType       String?
+  uploadedAt     DateTime     @default(now())
+}
+
+enum CorrespondenceDirection {
+  INCOMING
+  OUTGOING
+}
+
+enum CorrespondenceChannel {
+  CALL
+  LETTER
+  WALK_IN
+}
+
+enum CorrespondencePriority {
+  URGENT
+  REGULAR
+}
+
+enum CorrespondenceStatus {
+  LOGGED // just logged, not yet sent to the CEO
+  SUBMITTED // sent to the CEO for attention
+  ASSIGNED // CEO has picked who handles it — a real Task now exists
+}
+
+// Logged by the Exec Sec (calls, letters, walk-ins — incoming or
+// outgoing), submitted to the CEO, who then assigns each item to
+// whoever in management/staff should actually handle it. Assigning
+// creates a real Task, so the responsible person gets the exact same
+// start/submit/verify/complete flow as any other task.
+model Correspondence {
+  id             Int                     @id @default(autoincrement())
+  direction      CorrespondenceDirection
+  channel        CorrespondenceChannel
+  priority       CorrespondencePriority  @default(REGULAR)
+  subject        String
+  details        String?                 @db.Text
+  fromOrTo       String // external party's name — who it's from (incoming) or to (outgoing)
+  status         CorrespondenceStatus    @default(LOGGED)
+  loggedById     Int
+  loggedBy       Employee                @relation("CorrespondenceLoggedBy", fields: [loggedById], references: [id])
+  assignedToId   Int?
+  assignedTo     Employee?               @relation("CorrespondenceAssignedTo", fields: [assignedToId], references: [id])
+  taskId         Int?                    @unique
+  task           Task?                   @relation(fields: [taskId], references: [id])
+  attachmentUrl  String?
+  attachmentType String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+}
+
+// The CEO's schedule, managed by the Exec Sec (and the CEO themselves).
+// Deliberately simple — a flat agenda list, not a full calendar with
+// recurrence.
+model ScheduleItem {
+  id             Int      @id @default(autoincrement())
+  title          String
+  scheduledAt    DateTime // date + time combined
+  location       String?
+  notes          String?  @db.Text
+  attachmentUrl  String?
+  attachmentType String?
+  // Set once the "starting soon" SMS/email reminder has gone to the CEO,
+  // so the reminder job never sends it twice. Cleared if the time changes.
+  reminderSentAt DateTime?
+  // JSON array of milestone minutes already alerted, e.g. "[1440, 720, 360, 60]"
+  sentReminders  String?   @db.Text
+  createdById    Int
+  createdBy      Employee @relation(fields: [createdById], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// Reception's sign-in/sign-out log — who's physically in the building
+// right now and who's already left. Shared read access with HR and the
+// Exec Sec; only reception actually logs entries.
+model VisitorLog {
+  id             Int       @id @default(autoincrement())
+  visitorName    String
+  organization   String?
+  purpose        String?   @db.Text
+  hostEmployeeId Int?
+  hostEmployee   Employee? @relation("VisitorHost", fields: [hostEmployeeId], references: [id])
+  checkInTime    DateTime  @default(now())
+  checkOutTime   DateTime?
+  loggedById     Int
+  loggedBy       Employee  @relation("VisitorLoggedBy", fields: [loggedById], references: [id])
+}
+
+enum PayslipStatus {
+  DRAFT
+  ISSUED
+}
+
+model Payslip {
+  id         Int      @id @default(autoincrement())
+  employeeId Int
+  employee   Employee @relation("EmployeePayslips", fields: [employeeId], references: [id])
+
+  // Header details (snapshot at time of creation, matching the official slip)
+  employeeName   String
+  employeeNumber String // Staff ID e.g. GTDC-001
+  designation    String // Job title / position
+  department     String // Department name
+  location       String // Work location
+  month          String // e.g. "September 2026" or "September"
+  paymentDate    DateTime // Date shown on the slip
+
+  // Exact financial breakdown matching the slip image
+  baseSalary Float @default(0) // BASE SALARY
+  otherAllow Float @default(0) // OTHER ALLOW (TRANSPORT & HOUSING)
+  consoSal   Float @default(0) // CONSO SAL (Consolidated Salary)
+  ssf5_5     Float @default(0) // SSF 5.5% (Employee Social Security)
+  taxableSal Float @default(0) // TAXABLE SAL
+  taxDed     Float @default(0) // TAX DED (Income Tax deduction)
+  grossSal   Float @default(0) // GROSS SAL
+  netSal     Float @default(0) // NET SAL
+  ssf13_0    Float @default(0) // SSF 13.0% (Employer Social Security)
+  ssf18_5    Float @default(0) // SSF 18.5% (Total Social Security)
+
+  // Management / Workflow fields
+  status      PayslipStatus @default(DRAFT)
+  createdById Int
+  createdBy   Employee      @relation("PayslipsCreatedBy", fields: [createdById], references: [id])
+  notes       String?       @db.Text
+  issuedAt    DateTime?
+
+  // Relation to Payroll Run / Payroll Item
+  payrollRunId  Int?
+  payrollRun    PayrollRun?  @relation(fields: [payrollRunId], references: [id], onDelete: SetNull)
+  payrollItemId Int?         @unique
+  payrollItem   PayrollItem? @relation(fields: [payrollItemId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@index([month])
+  @@index([status])
+  @@index([payrollRunId])
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+  REJECTED
+}
+
+model PayrollRun {
+  id          Int              @id @default(autoincrement())
+  month       String           // e.g. "October 2026"
+  year        Int              // e.g. 2026
+  paymentDate DateTime         // scheduled or actual pay date
+  status      PayrollRunStatus @default(DRAFT)
+
+  // Aggregated totals
+  totalEmployees   Int   @default(0)
+  totalBasic       Float @default(0)
+  totalAllowances  Float @default(0)
+  totalGross       Float @default(0)
+  totalTaxable     Float @default(0)
+  totalPayeTax     Float @default(0)
+  totalSsfEmployee Float @default(0) // 5.5% Tier 1+2
+  totalSsfEmployer Float @default(0) // 13.0% Tier 1+2
+  totalSsf         Float @default(0) // 18.5%
+  totalNet         Float @default(0)
+
+  // Workflow tracking
+  createdById     Int
+  createdBy       Employee  @relation("PayrollCreatedBy", fields: [createdById], references: [id])
+  approvedById    Int?
+  approvedBy      Employee? @relation("PayrollApprovedBy", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  rejectionReason String?   @db.Text
+
+  // Payment Voucher integration
+  voucherId Int?     @unique
+  voucher   Voucher? @relation(fields: [voucherId], references: [id], onDelete: SetNull)
+
+  notes     String?  @db.Text
+
+  items    PayrollItem[]
+  payslips Payslip[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([month, year])
+  @@index([status])
+  @@index([month, year])
+}
+
+model PayrollItem {
+  id           Int        @id @default(autoincrement())
+  payrollRunId Int
+  payrollRun   PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+
+  employeeId   Int
+  employee     Employee   @relation(fields: [employeeId], references: [id])
+
+  // Snapshot details
+  employeeName      String
+  employeeNumber    String
+  designation       String?
+  department        String?
+  bankName          String?
+  bankBranch        String?
+  bankAccountNumber String?
+  ssnitNumber       String?
+  tinNumber         String?
+
+  // Financial components
+  baseSalary         Float @default(0)
+  transportAllowance Float @default(0)
+  housingAllowance   Float @default(0)
+  otherAllowances    Float @default(0)
+  consoSal           Float @default(0) // base + transport + housing + other
+  ssf5_5             Float @default(0) // Employee 5.5%
+  taxableSal         Float @default(0) // consoSal - ssf5_5
+  taxDed             Float @default(0) // GRA PAYE Tax
+  grossSal           Float @default(0)
+  netSal             Float @default(0) // gross - ssf5_5 - taxDed
+  ssf13_0            Float @default(0) // Employer 13.0%
+  ssf18_5            Float @default(0) // Total 18.5%
+
+  // Linked individual payslip (created/updated with the run)
+  payslip Payslip?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([payrollRunId, employeeId])
+  @@index([payrollRunId])
+  @@index([employeeId])
+}
+
+model AuditLog {
+  id Int @id @default(autoincrement())
+
+  // Who performed the action
+  actorId    Int?
+  actorName  String
+  actorEmail String?
+  actorRole  String // e.g. SUPER_ADMIN, ACCOUNTANT, HR, CEO
+
+  // Network / client context
+  ipAddress String?
+  userAgent String?
+
+  // What happened
+  action      String // CREATE, UPDATE, DELETE, APPROVE, REJECT, ISSUE, LOGIN, LOGOUT, PRINT
+  module      String // PAYROLL, VOUCHERS, APPROVALS, TASKS, LEAVE, EMPLOYEES, ROLES, ATTENDANCE, BOARD, SYSTEM
+  entityId    String? // Reference ID (e.g. PV number, Payslip ID, Task ID)
+  description String  @db.Text // Clear narrative: "Super Admin updated permissions for role ACCOUNTANT"
+
+  // Additional context / payload diff (passwords always redacted)
+  details String? @db.Text
+  status  String  @default("SUCCESS") // SUCCESS or FAILED
+
+  createdAt DateTime @default(now())
+
+  @@index([actorId])
+  @@index([actorRole])
+  @@index([module])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// Shared Documents Hub: allows employees to securely upload and share documents
+// (PDF, Word, Excel, Images, etc.) with specific colleagues (e.g. CEO to HR,
+// manager to team member, employee to employee), an entire department, or company-wide.
+// Super Admin has master visibility across all documents uploaded in the organization.
+model SharedDocument {
+  id          Int     @id @default(autoincrement())
+  title       String
+  description String? @db.Text
+  category    String? @default("GENERAL") // e.g. POLICY, MEMO, REPORT, CONTRACT, HR, FINANCIAL, GENERAL
+  fileUrl     String  @db.Text
+  fileName    String
+  fileType    String?
+  fileSize    Int? // bytes
+  isAllStaff  Boolean @default(false)
+  isPrivate   Boolean @default(false)
+  isEncrypted Boolean @default(false)
+
+  senderId Int
+  sender   Employee @relation("SharedDocumentsSent", fields: [senderId], references: [id])
+
+  departmentId Int?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  recipients DocumentRecipient[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DocumentRecipient {
+  id         Int            @id @default(autoincrement())
+  documentId Int
+  document   SharedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  recipientId Int
+  recipient   Employee @relation("SharedDocumentsReceived", fields: [recipientId], references: [id])
+
+  isRead Boolean   @default(false)
+  readAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@unique([documentId, recipientId])
+}
+
+// ============================================================
+// Staff Video Calls & Online Meetings (Daily.co powered)
+// Allows PA, authorized delegates, and managers to schedule
+// online video meetings or in-person/hybrid sessions for staff.
+// ============================================================
+
+enum StaffMeetingAudience {
+  ALL_STAFF
+  DEPARTMENT
+  SELECTED
+}
+
+model StaffMeeting {
+  id              Int                  @id @default(autoincrement())
+  title           String
+  description     String?              @db.Text
+  scheduledAt     DateTime
+  durationMinutes Int                  @default(60)
+  mode            MeetingMode          @default(VIRTUAL) // IN_PERSON, VIRTUAL, HYBRID
+  location        String?
+  meetingLink     String?              // Daily.co room URL
+  dailyRoomName   String?              // Daily.co room name for room lifecycle
+  status          MeetingStatus        @default(SCHEDULED) // SCHEDULED, COMPLETED, CANCELLED
+  audienceType    StaffMeetingAudience @default(SELECTED)
+
+  departmentId    Int?
+  department      Department?          @relation(fields: [departmentId], references: [id])
+
+  createdById     Int
+  createdBy       Employee             @relation("StaffMeetingsCreated", fields: [createdById], references: [id])
+
+  invitations     StaffMeetingInvitation[]
+
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([createdById])
+}
+
+model StaffMeetingInvitation {
+  id             Int          @id @default(autoincrement())
+  staffMeetingId Int
+  staffMeeting   StaffMeeting @relation(fields: [staffMeetingId], references: [id], onDelete: Cascade)
+
+  employeeId     Int
+  employee       Employee     @relation("StaffMeetingInvitations", fields: [employeeId], references: [id], onDelete: Cascade)
+
+  rsvpStatus     RSVPStatus   @default(PENDING) // PENDING, ACCEPTED, DECLINED, EXCUSED
+  respondedAt    DateTime?
+  excuseReason   String?      @db.Text
+  attended       Boolean      @default(false)
+  attendedAt     DateTime?
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([staffMeetingId, employeeId])
+  @@index([employeeId])
+  @@index([staffMeetingId])
+}
+
+// ==========================================
+// TOURS & FLEET WORKBENCH MODULE
+// ==========================================
+
+enum TourType {
+  ACCRA_BY_NIGHT
+  CITY_TOUR
+  ASSIN_MANSO
+  ODA_BIG_TREE
+  FPMS_RENTAL
+  FPMS_OUTSOURCED
+  CUSTOM
+}
+
+enum TourBookingStatus {
+  DRAFT
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TourPaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+}
+
+model TourBooking {
+  id                 Int                @id @default(autoincrement())
+  bookingRef         String             @unique // e.g. "TR-2026-0001"
+  tourType           TourType           @default(ACCRA_BY_NIGHT)
+  title              String
+  officeLocation     String             @default("GTDC HQ") // "GTDC HQ", "GTDC campus", "Assin Manso", "Oda Big Tree"
+  dates              Json               // Array of selected dates e.g. ["2026-11-05", "2026-11-06"]
+  startDate          DateTime?
+  endDate            DateTime?
+  
+  // Headcount / Demographics & Tourist Profile
+  maleCount          Int                @default(0)
+  femaleCount        Int                @default(0)
+  kidsCount          Int                @default(0)
+  totalPax           Int                @default(0)
+  touristType        String             @default("Domestic") // "Domestic", "Regional (Africa)", "International"
+  countryOfOrigin    String?            // e.g. "Nigeria", "United Kingdom", "United States"
+  
+  // Financials & Discounts
+  pricePerPerson     Decimal            @default(0.00) @db.Decimal(10, 2)
+  totalAmount        Decimal            @default(0.00) @db.Decimal(10, 2)
+  amountPaid         Decimal            @default(0.00) @db.Decimal(10, 2)
+  hasDiscount        Boolean            @default(false)
+  discountScope      String?            @default("All") // "Domestic", "Regional (Africa)", "International", or "All"
+  discountType       String?            @default("PERCENT") // "PERCENT" or "FIXED"
+  discountValue      Decimal            @default(0.00) @db.Decimal(10, 2)
+  discountAmount     Decimal            @default(0.00) @db.Decimal(10, 2)
+  paymentStatus      TourPaymentStatus  @default(PENDING)
+  paymentMethod      String?            // "Cash", "Momo", "GTM Card", "GTM Momo", "POS Card", "Cheque", "Bank Transfer"
+  
+  // FPMS / Fleet & Mobility Details
+  isFPMS             Boolean            @default(false)
+  isOutsourced       Boolean            @default(false)
+  vehicleType        String?            // e.g. "Toyota Coaster (30-Seater)", "Executive SUV"
+  vehicleReg         String?            // Plate number e.g. "GW 4920 - 24"
+  vehicleImageUrl    String?            @db.Text
+  driverName         String?            // Driver's full name
+  driverPhone        String?            // Driver contact number
+  driverEmployeeId   Int?               // If driver is a GTDC employee
+  driverEmployee     Employee?          @relation("DriverEmployee", fields: [driverEmployeeId], references: [id])
+  driverImageUrl     String?            @db.Text
+  vendorName         String?            // If outsourced e.g. "Stallion Fleet Ltd."
+  
+  status             TourBookingStatus  @default(CONFIRMED)
+  notes              String?            @db.Text
+  
+  createdById        Int?
+  createdBy          Employee?          @relation("TourCreatedBy", fields: [createdById], references: [id])
+  
+  itineraryItems     TourItineraryItem[]
+  
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([tourType])
+  @@index([status])
+  @@index([officeLocation])
+  @@index([startDate])
+}
+
+model TourItineraryItem {
+  id                 Int          @id @default(autoincrement())
+  tourBookingId      Int
+  tourBooking        TourBooking  @relation(fields: [tourBookingId], references: [id], onDelete: Cascade)
+  stopOrder          Int          @default(1)
+  region             String       // e.g. "Greater Accra", "Central Region", "Eastern Region"
+  district           String?      // e.g. "Accra Metropolitan", "Assin South"
+  placeName          String       // e.g. "Osu Castle", "Donkor Nsuo Slave River"
+  notes              String?      @db.Text
+  timeSchedule       String?      // e.g. "09:00 AM - 11:30 AM"
+  createdAt          DateTime     @default(now())
+
+  @@index([tourBookingId])
+}
+
+model TourFleetVehicle {
+  id                 Int          @id @default(autoincrement())
+  name               String       // e.g. "GTDC Coaster Bus 1"
+  vehicleType        String       // "Toyota Coaster", "Toyota HiAce", "Land Cruiser Prado"
+  plateNumber        String       @unique
+  capacity           Int          @default(15)
+  isInternal         Boolean      @default(true)
+  imageUrl           String?      @db.Text
+  isAvailable        Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+}
+
+model SecurityOtp {
+  id         Int      @id @default(autoincrement())
+  employeeId Int
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  purpose    String   // "FINANCIAL_2FA", "VOUCHER_ACCESS", "PAYSLIP_ACCESS"
+  code       String
+  expiresAt  DateTime
+  used       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId, purpose, used])
+}
+
+model SystemSetting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+
