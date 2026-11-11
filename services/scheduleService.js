@@ -82,7 +82,7 @@ async function createItem({ title, scheduledAt, location, notes, createdById, at
       await notify(
         ceo.id,
         "📅 New CEO Schedule Item",
-        `"${title}" scheduled for ${formattedDate} at ${location || "UGBS Head Office"}.`,
+        `"${title}" scheduled for ${formattedDate}${location ? ` at ${location}` : ""}.`,
         { link: "schedule" }
       );
     }

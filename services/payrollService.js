@@ -298,7 +298,7 @@ async function createPayrollRun({ month, year, paymentDate, createdById, notes }
         employeeNumber: it.employeeNumber,
         designation: it.designation,
         department: it.department,
-        location: "Accra, Head Office",
+        location: "",
         month: `${month} ${year}`,
         paymentDate: pDate,
         baseSalary: it.baseSalary,

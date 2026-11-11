@@ -78,7 +78,7 @@ async function createPayslip({ createdById, data }) {
   const employeeNumber = data.employeeNumber || employee.staffId;
   const designation = data.designation || employee.position || "Staff";
   const department = data.department || employee.department?.name || "General";
-  const location = data.location || "Accra, Head Office";
+  const location = data.location || "";
   const paymentDate = new Date(data.paymentDate);
 
   const status = data.status || "DRAFT";
