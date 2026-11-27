@@ -61,11 +61,18 @@ function ensureFeedbackSchema() {
         await prisma.$executeRawUnsafe(ddl);
       }
 
+      // Check first-time existence so admin permission edits persist across restarts
+      const [existingDocPerm, existingFeedbackPerm] = await Promise.all([
+        prisma.permission.findUnique({ where: { key: "nav.documents.view" } }),
+        prisma.permission.findUnique({ where: { key: "feedback.submit" } }),
+      ]);
+
       // Seed permissions idempotently
       const perms = [
         { key: "feedback.submit", description: "Submit classroom, facility, and student feedback with photo evidence" },
         { key: "feedback.manage", description: "Review feedback reports, record action decisions, and configure School Administrators" },
         { key: "nav.feedback.view", description: "Show the Feedback link in the sidebar" },
+        { key: "nav.documents.view", description: "Show and access the Documents library in the sidebar" },
       ];
       for (const p of perms) {
         await prisma.permission.upsert({
@@ -82,6 +89,7 @@ function ensureFeedbackSchema() {
               "feedback.submit",
               "feedback.manage",
               "nav.feedback.view",
+              "nav.documents.view",
               "nav.dashboard.view",
               "nav.notifications.view",
               "employees.view",
@@ -91,75 +99,91 @@ function ensureFeedbackSchema() {
       });
       const permByKey = Object.fromEntries(permRows.map((p) => [p.key, p.id]));
 
-      // Upsert COURSE_REP role
-      const courseRepRole = await prisma.role.upsert({
-        where: { name: "COURSE_REP" },
-        update: {},
-        create: {
-          name: "COURSE_REP",
-          description: "Course Representative — submits classroom & facility feedback with photo evidence to School Administrators",
-          isSystemRole: false,
-        },
-      });
-
-      const courseRepKeys = ["nav.dashboard.view", "nav.feedback.view", "nav.notifications.view", "feedback.submit"];
-      const courseRepData = courseRepKeys
-        .map((k) => permByKey[k])
-        .filter(Boolean)
-        .map((permissionId) => ({ roleId: courseRepRole.id, permissionId }));
-      if (courseRepData.length > 0) {
-        await prisma.rolePermission.createMany({ data: courseRepData, skipDuplicates: true });
-      }
-
-      // Upsert SCHOOL_ADMIN role
-      const schoolAdminRole = await prisma.role.upsert({
-        where: { name: "SCHOOL_ADMIN" },
-        update: {},
-        create: {
-          name: "SCHOOL_ADMIN",
-          description: "School Administrator — receives classroom & facility feedback, reviews photos, and records repair/action decisions",
-          isSystemRole: false,
-        },
-      });
-
-      const schoolAdminKeys = [
-        "nav.dashboard.view",
-        "nav.feedback.view",
-        "nav.notifications.view",
-        "employees.view",
-        "feedback.submit",
-        "feedback.manage",
-      ];
-      const schoolAdminData = schoolAdminKeys
-        .map((k) => permByKey[k])
-        .filter(Boolean)
-        .map((permissionId) => ({ roleId: schoolAdminRole.id, permissionId }));
-      if (schoolAdminData.length > 0) {
-        await prisma.rolePermission.createMany({ data: schoolAdminData, skipDuplicates: true });
-      }
-
-      // Additive permissions for existing roles
-      const managerRoles = ["SUPER_ADMIN", "CEO", "DEPUTY_CEO", "HR"];
-      const managerPermIds = [permByKey["nav.feedback.view"], permByKey["feedback.submit"], permByKey["feedback.manage"]].filter(Boolean);
-      for (const roleName of managerRoles) {
-        const r = await prisma.role.findUnique({ where: { name: roleName } });
-        if (r && managerPermIds.length > 0) {
-          await prisma.rolePermission.createMany({
-            data: managerPermIds.map((permissionId) => ({ roleId: r.id, permissionId })),
-            skipDuplicates: true,
-          });
+      // Create COURSE_REP only if missing (starts minimal — Admin assigns additional permissions in Roles & Permissions)
+      const existingCourseRep = await prisma.role.findUnique({ where: { name: "COURSE_REP" } });
+      if (!existingCourseRep) {
+        const courseRepRole = await prisma.role.create({
+          data: {
+            name: "COURSE_REP",
+            description: "Course Representative — submits classroom & facility feedback with photo evidence (other modules assigned by Admin)",
+            isSystemRole: false,
+          },
+        });
+        const courseRepData = ["nav.feedback.view", "feedback.submit"]
+          .map((k) => permByKey[k])
+          .filter(Boolean)
+          .map((permissionId) => ({ roleId: courseRepRole.id, permissionId }));
+        if (courseRepData.length > 0) {
+          await prisma.rolePermission.createMany({ data: courseRepData, skipDuplicates: true });
         }
       }
 
-      const staffRoles = ["EMPLOYEE", "SUPERVISOR", "PA", "ACCOUNTANT"];
-      const submitPermIds = [permByKey["nav.feedback.view"], permByKey["feedback.submit"]].filter(Boolean);
-      for (const roleName of staffRoles) {
-        const r = await prisma.role.findUnique({ where: { name: roleName } });
-        if (r && submitPermIds.length > 0) {
-          await prisma.rolePermission.createMany({
-            data: submitPermIds.map((permissionId) => ({ roleId: r.id, permissionId })),
-            skipDuplicates: true,
-          });
+      // Create SCHOOL_ADMIN only if missing
+      const existingSchoolAdmin = await prisma.role.findUnique({ where: { name: "SCHOOL_ADMIN" } });
+      if (!existingSchoolAdmin) {
+        const schoolAdminRole = await prisma.role.create({
+          data: {
+            name: "SCHOOL_ADMIN",
+            description: "School Administrator — receives classroom & facility feedback, reviews photos, and records repair/action decisions",
+            isSystemRole: false,
+          },
+        });
+        const schoolAdminKeys = [
+          "nav.dashboard.view",
+          "nav.feedback.view",
+          "nav.documents.view",
+          "nav.notifications.view",
+          "employees.view",
+          "feedback.submit",
+          "feedback.manage",
+        ];
+        const schoolAdminData = schoolAdminKeys
+          .map((k) => permByKey[k])
+          .filter(Boolean)
+          .map((permissionId) => ({ roleId: schoolAdminRole.id, permissionId }));
+        if (schoolAdminData.length > 0) {
+          await prisma.rolePermission.createMany({ data: schoolAdminData, skipDuplicates: true });
+        }
+      }
+
+      // One-time grant of Documents permission to staff roles (never to COURSE_REP — Admin assigns it manually if needed)
+      if (!existingDocPerm && permByKey["nav.documents.view"]) {
+        const docStaffRoles = ["SUPER_ADMIN", "CEO", "DEPUTY_CEO", "HR", "SCHOOL_ADMIN", "ACCOUNTANT", "PA", "SUPERVISOR", "EMPLOYEE"];
+        for (const roleName of docStaffRoles) {
+          const r = await prisma.role.findUnique({ where: { name: roleName } });
+          if (r) {
+            await prisma.rolePermission.createMany({
+              data: [{ roleId: r.id, permissionId: permByKey["nav.documents.view"] }],
+              skipDuplicates: true,
+            });
+          }
+        }
+      }
+
+      // One-time initial grant of feedback permissions to existing staff roles when first introduced
+      if (!existingFeedbackPerm) {
+        const managerRoles = ["SUPER_ADMIN", "CEO", "DEPUTY_CEO", "HR"];
+        const managerPermIds = [permByKey["nav.feedback.view"], permByKey["feedback.submit"], permByKey["feedback.manage"]].filter(Boolean);
+        for (const roleName of managerRoles) {
+          const r = await prisma.role.findUnique({ where: { name: roleName } });
+          if (r && managerPermIds.length > 0) {
+            await prisma.rolePermission.createMany({
+              data: managerPermIds.map((permissionId) => ({ roleId: r.id, permissionId })),
+              skipDuplicates: true,
+            });
+          }
+        }
+
+        const staffRoles = ["EMPLOYEE", "SUPERVISOR", "PA", "ACCOUNTANT"];
+        const submitPermIds = [permByKey["nav.feedback.view"], permByKey["feedback.submit"]].filter(Boolean);
+        for (const roleName of staffRoles) {
+          const r = await prisma.role.findUnique({ where: { name: roleName } });
+          if (r && submitPermIds.length > 0) {
+            await prisma.rolePermission.createMany({
+              data: submitPermIds.map((permissionId) => ({ roleId: r.id, permissionId })),
+              skipDuplicates: true,
+            });
+          }
         }
       }
     })().catch((err) => {

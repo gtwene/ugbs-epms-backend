@@ -71,6 +71,7 @@ const PERMISSIONS = [
   { key: "nav.myactions.view", description: "Show the My Actions link in the sidebar" },
   { key: "nav.payslips.view", description: "Show the Payslips link in the sidebar" },
   { key: "nav.staffmeetings.view", description: "Show the Staff Meetings link in the sidebar" },
+  { key: "nav.documents.view", description: "Show and access the Documents library in the sidebar" },
   { key: "nav.feedback.view", description: "Show the Feedback link in the sidebar" },
 ];
 
@@ -87,6 +88,7 @@ const NAV_VISIBILITY_KEYS = [
   "nav.myactions.view",
   "nav.payslips.view",
   "nav.staffmeetings.view",
+  "nav.documents.view",
   "nav.feedback.view",
 ];
 
@@ -102,9 +104,9 @@ const ROLES = [
   },
   {
     name: "COURSE_REP",
-    description: "Course Representative — submits classroom & facility feedback with photo evidence to School Administrators",
+    description: "Course Representative — submits classroom & facility feedback with photo evidence (other modules assigned by Admin)",
     isSystemRole: false,
-    permissionKeys: ["nav.dashboard.view", "nav.feedback.view", "nav.notifications.view", "feedback.submit"],
+    permissionKeys: ["nav.feedback.view", "feedback.submit"],
   },
   {
     name: "SCHOOL_ADMIN",
