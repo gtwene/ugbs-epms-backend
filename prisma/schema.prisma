@@ -172,6 +172,10 @@ model Employee {
   tourBookingsCreated     TourBooking[]        @relation("TourCreatedBy")
   toursDriven             TourBooking[]        @relation("DriverEmployee")
   securityOtps            SecurityOtp[]
+  feedbacksSubmitted      StudentFeedback[]    @relation("FeedbackSubmitter")
+  feedbacksAssigned       StudentFeedback[]    @relation("FeedbackAssignedTo")
+  feedbacksResolved       StudentFeedback[]    @relation("FeedbackResolvedBy")
+  feedbackReceiverProfile FeedbackReceiver?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1757,5 +1761,58 @@ model SystemSetting {
   value     String   @db.Text
   updatedAt DateTime @updatedAt
 }
+
+model StudentFeedback {
+  id              Int       @id @default(autoincrement())
+  ticketNumber    String    @unique
+  title           String
+  description     String    @db.Text
+  category        String    @default("FACILITY") // "FACILITY", "ACADEMIC", "STAFF_SERVICE", "SAFETY_INCIDENT", "SUGGESTION", "OTHER"
+  priority        String    @default("MEDIUM")   // "LOW", "MEDIUM", "HIGH", "CRITICAL"
+  status          String    @default("PENDING")  // "PENDING", "UNDER_REVIEW", "IN_PROGRESS", "RESOLVED", "DISMISSED"
+  evidenceUrl     String?   @db.Text
+  location        String?
+
+  isAnonymous     Boolean   @default(false)
+  submitterName   String?
+  submitterEmail  String?
+  submitterPhone  String?
+  studentId       String?
+  submitterUserId Int?
+  submitterUser   Employee? @relation("FeedbackSubmitter", fields: [submitterUserId], references: [id], onDelete: SetNull)
+
+  assignedToId    Int?
+  assignedTo      Employee? @relation("FeedbackAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  actionTaken     String?   @db.Text
+  resolutionNotes String?   @db.Text
+  resolvedAt      DateTime?
+  resolvedById    Int?
+  resolvedBy      Employee? @relation("FeedbackResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status])
+  @@index([category])
+  @@index([priority])
+  @@index([assignedToId])
+  @@index([createdAt])
+}
+
+model FeedbackReceiver {
+  id           Int       @id @default(autoincrement())
+  employeeId   Int       @unique
+  employee     Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  label        String?   // e.g. "CEO / Executive Office", "Dean of Students", "Director of Works"
+  isDefault    Boolean   @default(false)
+  receiveEmail Boolean   @default(true)
+  receivePush  Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([employeeId])
+}
+
 
 

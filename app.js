@@ -46,6 +46,7 @@ const auditRoutes = require("./routes/auditRoutes");
 const documentRoutes = require("./routes/documentRoutes");
 const staffMeetingRoutes = require("./routes/staffMeetingRoutes");
 const tourRoutes = require("./routes/tourRoutes");
+const feedbackRoutes = require("./routes/feedbackRoutes");
 const security2faRoutes = require("./routes/security2faRoutes");
 const { auditMiddleware } = require("./middleware/auditMiddleware");
 
@@ -105,6 +106,7 @@ app.use("/payroll", payrollRoutes);
 app.use("/documents", documentRoutes);
 app.use("/staff-meetings", staffMeetingRoutes);
 app.use("/tours", tourRoutes);
+app.use("/feedback", feedbackRoutes);
 
 // 404 handler
 app.use((req, res) => {

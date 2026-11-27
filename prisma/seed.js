@@ -48,6 +48,8 @@ const PERMISSIONS = [
   { key: "payslips.view.all", description: "View all staff payslips across the organization" },
   { key: "staff.meetings.manage", description: "Create, schedule, edit, and cancel staff video meetings" },
   { key: "staff.meetings.view", description: "View staff meetings and join Daily.co video calls" },
+  { key: "feedback.submit", description: "Submit classroom, facility, and student feedback with photo evidence" },
+  { key: "feedback.manage", description: "Review feedback reports, record action decisions, and configure School Administrators" },
 
   // --- Sidebar visibility ---
   // These control whether a nav item shows up at all — separate from
@@ -69,6 +71,7 @@ const PERMISSIONS = [
   { key: "nav.myactions.view", description: "Show the My Actions link in the sidebar" },
   { key: "nav.payslips.view", description: "Show the Payslips link in the sidebar" },
   { key: "nav.staffmeetings.view", description: "Show the Staff Meetings link in the sidebar" },
+  { key: "nav.feedback.view", description: "Show the Feedback link in the sidebar" },
 ];
 
 const NAV_VISIBILITY_KEYS = [
@@ -84,6 +87,7 @@ const NAV_VISIBILITY_KEYS = [
   "nav.myactions.view",
   "nav.payslips.view",
   "nav.staffmeetings.view",
+  "nav.feedback.view",
 ];
 
 // --- Default roles, matching current behavior exactly, plus one new
@@ -94,7 +98,19 @@ const ROLES = [
     name: "EMPLOYEE",
     description: "Base staff access — self-service only",
     isSystemRole: true,
-    permissionKeys: [...NAV_VISIBILITY_KEYS, "staff.meetings.view"],
+    permissionKeys: [...NAV_VISIBILITY_KEYS, "staff.meetings.view", "feedback.submit"],
+  },
+  {
+    name: "COURSE_REP",
+    description: "Course Representative — submits classroom & facility feedback with photo evidence to School Administrators",
+    isSystemRole: false,
+    permissionKeys: ["nav.dashboard.view", "nav.feedback.view", "nav.notifications.view", "feedback.submit"],
+  },
+  {
+    name: "SCHOOL_ADMIN",
+    description: "School Administrator — receives classroom & facility feedback, reviews photo evidence, and logs repair/action decisions",
+    isSystemRole: false,
+    permissionKeys: [...NAV_VISIBILITY_KEYS, "employees.view", "feedback.submit", "feedback.manage"],
   },
   {
     name: "PA",
@@ -152,6 +168,8 @@ const ROLES = [
       "payslips.manage",
       "staff.meetings.manage",
       "staff.meetings.view",
+      "feedback.submit",
+      "feedback.manage",
     ],
   },
   {
@@ -175,6 +193,8 @@ const ROLES = [
       "board.view",
       "staff.meetings.manage",
       "staff.meetings.view",
+      "feedback.submit",
+      "feedback.manage",
     ],
   },
   {
@@ -200,6 +220,8 @@ const ROLES = [
       "board.view",
       "staff.meetings.manage",
       "staff.meetings.view",
+      "feedback.submit",
+      "feedback.manage",
     ],
   },
   {
