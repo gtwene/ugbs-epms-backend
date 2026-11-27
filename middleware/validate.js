@@ -204,7 +204,7 @@ const schemas = {
     transferReceiptMimetype: z.string().optional(),
   }),
   register: z.object({
-    staffId: z.string().min(1),
+    staffId: z.string().trim().optional(),
     firstName: z.string().min(1),
     lastName: z.string().min(1),
     email: z.string().email(),

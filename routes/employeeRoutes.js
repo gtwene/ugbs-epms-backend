@@ -11,6 +11,7 @@ router.use(authenticate);
 // member, assigning a task, etc). Only the write actions below stay
 // role-gated; viewing the list itself isn't a management action.
 router.get("/", employeeController.list);
+router.get("/next-staff-id", employeeController.nextStaffId);
 router.get("/my-team", employeeController.myTeam);
 router.get("/:id", employeeController.getOne);
 router.put("/:id", requireRole("HR", "DEPUTY_CEO", "CEO", "SUPER_ADMIN"), employeeController.update);

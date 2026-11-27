@@ -1,4 +1,14 @@
 const employeeService = require("../services/employeeService");
+const authService = require("../services/authService");
+
+async function nextStaffId(req, res) {
+  try {
+    const nextId = await authService.generateNextStaffId();
+    res.json({ nextStaffId: nextId });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
 
 async function list(req, res) {
   try {
@@ -153,4 +163,4 @@ async function resetPassword(req, res) {
   }
 }
 
-module.exports = { list, myTeam, getOne, update, deactivate: archive, archive, reactivate, setAnnualLeaveDays, resetPassword };
+module.exports = { nextStaffId, list, myTeam, getOne, update, deactivate: archive, archive, reactivate, setAnnualLeaveDays, resetPassword };

@@ -119,6 +119,27 @@ function generateTempPassword() {
   return crypto.randomInt(1000, 10000).toString();
 }
 
+/**
+ * Computes the next sequential Staff ID in `UGBS-000` format (e.g. UGBS-001).
+ */
+async function generateNextStaffId(client = prisma) {
+  const existing = await client.employee.findMany({
+    where: { staffId: { startsWith: "UGBS-" } },
+    select: { staffId: true },
+  });
+
+  let maxNum = 0;
+  for (const row of existing) {
+    const match = /^UGBS-(\d+)$/i.exec((row.staffId || "").trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isInteger(n) && n > maxNum) maxNum = n;
+    }
+  }
+
+  return `UGBS-${String(maxNum + 1).padStart(3, "0")}`;
+}
+
 function welcomeEmailHtml({ firstName, staffId, email, tempPassword, loginUrl }) {
   return `
     <p>Hi ${firstName},</p>
@@ -137,6 +158,7 @@ function welcomeEmailHtml({ firstName, staffId, email, tempPassword, loginUrl })
 // Super Admin no longer picks a password for a new employee — the system
 // generates a secure temporary one, emails it to them, and forces them to
 // set their own before they can use the account for anything.
+// Staff ID is auto-generated in UGBS-000 sequential format if omitted.
 async function register({ staffId, firstName, lastName, email, role, departmentId, supervisorId, position }) {
   const existing = await prisma.employee.findUnique({ where: { email } });
   if (existing) {
@@ -150,22 +172,44 @@ async function register({ staffId, firstName, lastName, email, role, departmentI
 
   const tempPassword = generateTempPassword();
   const passwordHash = await bcrypt.hash(tempPassword, 10);
+  const explicitStaffId = typeof staffId === "string" ? staffId.trim() : "";
 
-  const employee = await prisma.employee.create({
-    data: {
-      staffId,
-      firstName,
-      lastName,
-      email,
-      passwordHash,
-      mustChangePassword: true,
-      roleId: roleRecord.id,
-      departmentId,
-      supervisorId,
-      position,
-    },
-    include: { role: true },
-  });
+  let employee = null;
+  let assignedStaffId = explicitStaffId;
+  const maxAttempts = explicitStaffId ? 1 : 5;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (!explicitStaffId) {
+      assignedStaffId = await generateNextStaffId();
+    }
+    try {
+      employee = await prisma.employee.create({
+        data: {
+          staffId: assignedStaffId,
+          firstName,
+          lastName,
+          email,
+          passwordHash,
+          mustChangePassword: true,
+          roleId: roleRecord.id,
+          departmentId,
+          supervisorId,
+          position,
+        },
+        include: { role: true },
+      });
+      break;
+    } catch (err) {
+      const target = err?.meta?.target;
+      const isStaffIdConflict =
+        err?.code === "P2002" &&
+        (Array.isArray(target) ? target.includes("staffId") : String(target || "").includes("staffId"));
+      if (isStaffIdConflict && !explicitStaffId && attempt < maxAttempts - 1) {
+        continue;
+      }
+      throw err;
+    }
+  }
 
   const loginUrl = process.env.FRONTEND_LOGIN_URL || "https://ugbs-eppms.example.com/login";
 
@@ -174,15 +218,15 @@ async function register({ staffId, firstName, lastName, email, role, departmentI
   sendEmail({
     to: email,
     subject: "Your UGBS EPPMS account",
-    text: `Hi ${firstName},\n\nYour EPPMS account has been created.\n\nStaff ID: ${staffId}\nEmail: ${email}\nTemporary password: ${tempPassword}\n\nSign in at ${loginUrl}. You'll be asked to set your own password before you can do anything else.`,
-    html: welcomeEmailHtml({ firstName, staffId, email, tempPassword, loginUrl }),
+    text: `Hi ${firstName},\n\nYour EPPMS account has been created.\n\nStaff ID: ${assignedStaffId}\nEmail: ${email}\nTemporary password: ${tempPassword}\n\nSign in at ${loginUrl}. You'll be asked to set your own password before you can do anything else.`,
+    html: welcomeEmailHtml({ firstName, staffId: assignedStaffId, email, tempPassword, loginUrl }),
   }).catch((err) => console.error("Failed to send welcome email:", err.message));
 
   // ── SMS (fire-and-forget) ─────────────────────────────────────────────────
   // Skips silently if MNOTIFY_API_KEY is not yet configured.
   sendSms({
     to:  employee.phone,
-    msg: `UGBS EPPMS: Hi ${firstName}, your account has been created. Staff ID: ${staffId}, Temp password: ${tempPassword}. Login: ${loginUrl}`,
+    msg: `UGBS EPPMS: Hi ${firstName}, your account has been created. Staff ID: ${assignedStaffId}, Temp password: ${tempPassword}. Login: ${loginUrl}`,
   }).catch((err) => console.error("Failed to send welcome SMS:", err.message));
 
 
@@ -510,4 +554,5 @@ module.exports = {
   revokeRefreshTokensForBoardMember,
   revokeRefreshTokensForRoleHolders,
   generateTempPassword,
+  generateNextStaffId,
 };
