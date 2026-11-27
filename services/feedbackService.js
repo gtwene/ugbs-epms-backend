@@ -11,59 +11,55 @@ let schemaReadyPromise = null;
 function ensureFeedbackSchema() {
   if (!schemaReadyPromise) {
     schemaReadyPromise = (async () => {
-      await prisma.$executeRawUnsafe(`
-        CREATE TABLE IF NOT EXISTS \`StudentFeedback\` (
-          \`id\` INTEGER NOT NULL AUTO_INCREMENT,
-          \`ticketNumber\` VARCHAR(191) NOT NULL,
-          \`title\` VARCHAR(191) NOT NULL,
-          \`description\` TEXT NOT NULL,
-          \`category\` VARCHAR(191) NOT NULL DEFAULT 'FACILITY',
-          \`priority\` VARCHAR(191) NOT NULL DEFAULT 'MEDIUM',
-          \`status\` VARCHAR(191) NOT NULL DEFAULT 'PENDING',
-          \`evidenceUrl\` TEXT NULL,
-          \`location\` VARCHAR(191) NULL,
-          \`isAnonymous\` BOOLEAN NOT NULL DEFAULT false,
-          \`submitterName\` VARCHAR(191) NULL,
-          \`submitterEmail\` VARCHAR(191) NULL,
-          \`submitterPhone\` VARCHAR(191) NULL,
-          \`studentId\` VARCHAR(191) NULL,
-          \`submitterUserId\` INTEGER NULL,
-          \`assignedToId\` INTEGER NULL,
-          \`actionTaken\` TEXT NULL,
-          \`resolutionNotes\` TEXT NULL,
-          \`resolvedAt\` DATETIME(3) NULL,
-          \`resolvedById\` INTEGER NULL,
-          \`createdAt\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-          \`updatedAt\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-          UNIQUE INDEX \`StudentFeedback_ticketNumber_key\`(\`ticketNumber\`),
-          INDEX \`StudentFeedback_status_idx\`(\`status\`),
-          INDEX \`StudentFeedback_category_idx\`(\`category\`),
-          INDEX \`StudentFeedback_priority_idx\`(\`priority\`),
-          INDEX \`StudentFeedback_assignedToId_idx\`(\`assignedToId\`),
-          INDEX \`StudentFeedback_createdAt_idx\`(\`createdAt\`),
-          PRIMARY KEY (\`id\`),
-          CONSTRAINT \`StudentFeedback_submitterUserId_fkey\` FOREIGN KEY (\`submitterUserId\`) REFERENCES \`Employee\`(\`id\`) ON DELETE SET NULL ON UPDATE CASCADE,
-          CONSTRAINT \`StudentFeedback_assignedToId_fkey\` FOREIGN KEY (\`assignedToId\`) REFERENCES \`Employee\`(\`id\`) ON DELETE SET NULL ON UPDATE CASCADE,
-          CONSTRAINT \`StudentFeedback_resolvedById_fkey\` FOREIGN KEY (\`resolvedById\`) REFERENCES \`Employee\`(\`id\`) ON DELETE SET NULL ON UPDATE CASCADE
-        ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
-      `);
+      // PostgreSQL DDL (single statement per $executeRawUnsafe call)
+      const ddlStatements = [
+        `CREATE TABLE IF NOT EXISTS "StudentFeedback" (
+          "id" SERIAL PRIMARY KEY,
+          "ticketNumber" TEXT NOT NULL,
+          "title" TEXT NOT NULL,
+          "description" TEXT NOT NULL,
+          "category" TEXT NOT NULL DEFAULT 'FACILITY',
+          "priority" TEXT NOT NULL DEFAULT 'MEDIUM',
+          "status" TEXT NOT NULL DEFAULT 'PENDING',
+          "evidenceUrl" TEXT,
+          "location" TEXT,
+          "isAnonymous" BOOLEAN NOT NULL DEFAULT false,
+          "submitterName" TEXT,
+          "submitterEmail" TEXT,
+          "submitterPhone" TEXT,
+          "studentId" TEXT,
+          "submitterUserId" INTEGER REFERENCES "Employee"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+          "assignedToId" INTEGER REFERENCES "Employee"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+          "actionTaken" TEXT,
+          "resolutionNotes" TEXT,
+          "resolvedAt" TIMESTAMP(3),
+          "resolvedById" INTEGER REFERENCES "Employee"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "StudentFeedback_ticketNumber_key" ON "StudentFeedback"("ticketNumber")`,
+        `CREATE INDEX IF NOT EXISTS "StudentFeedback_status_idx" ON "StudentFeedback"("status")`,
+        `CREATE INDEX IF NOT EXISTS "StudentFeedback_category_idx" ON "StudentFeedback"("category")`,
+        `CREATE INDEX IF NOT EXISTS "StudentFeedback_priority_idx" ON "StudentFeedback"("priority")`,
+        `CREATE INDEX IF NOT EXISTS "StudentFeedback_assignedToId_idx" ON "StudentFeedback"("assignedToId")`,
+        `CREATE INDEX IF NOT EXISTS "StudentFeedback_createdAt_idx" ON "StudentFeedback"("createdAt")`,
+        `CREATE TABLE IF NOT EXISTS "FeedbackReceiver" (
+          "id" SERIAL PRIMARY KEY,
+          "employeeId" INTEGER NOT NULL REFERENCES "Employee"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+          "label" TEXT,
+          "isDefault" BOOLEAN NOT NULL DEFAULT false,
+          "receiveEmail" BOOLEAN NOT NULL DEFAULT true,
+          "receivePush" BOOLEAN NOT NULL DEFAULT true,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "FeedbackReceiver_employeeId_key" ON "FeedbackReceiver"("employeeId")`,
+        `CREATE INDEX IF NOT EXISTS "FeedbackReceiver_employeeId_idx" ON "FeedbackReceiver"("employeeId")`,
+      ];
 
-      await prisma.$executeRawUnsafe(`
-        CREATE TABLE IF NOT EXISTS \`FeedbackReceiver\` (
-          \`id\` INTEGER NOT NULL AUTO_INCREMENT,
-          \`employeeId\` INTEGER NOT NULL,
-          \`label\` VARCHAR(191) NULL,
-          \`isDefault\` BOOLEAN NOT NULL DEFAULT false,
-          \`receiveEmail\` BOOLEAN NOT NULL DEFAULT true,
-          \`receivePush\` BOOLEAN NOT NULL DEFAULT true,
-          \`createdAt\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-          \`updatedAt\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-          UNIQUE INDEX \`FeedbackReceiver_employeeId_key\`(\`employeeId\`),
-          INDEX \`FeedbackReceiver_employeeId_idx\`(\`employeeId\`),
-          PRIMARY KEY (\`id\`),
-          CONSTRAINT \`FeedbackReceiver_employeeId_fkey\` FOREIGN KEY (\`employeeId\`) REFERENCES \`Employee\`(\`id\`) ON DELETE CASCADE ON UPDATE CASCADE
-        ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
-      `);
+      for (const ddl of ddlStatements) {
+        await prisma.$executeRawUnsafe(ddl);
+      }
 
       // Seed permissions idempotently
       const perms = [
